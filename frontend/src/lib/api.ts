@@ -23,9 +23,22 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return (await res.json()) as T;
 }
 
+export interface LibraryImportResult {
+  mode: "replace" | "merge";
+  imported: number;
+  total: number;
+  ids: string[];
+}
+
 export const api = {
   state: () => request<EngineState>("/api/state"),
   library: () => request<SignalLibraryEntry[]>("/api/library"),
+  libraryExportUrl: "/api/library/export",
+  importLibrary: (library: unknown, mode: "replace" | "merge") =>
+    request<LibraryImportResult>("/api/library/import", {
+      method: "POST",
+      body: JSON.stringify({ library, mode }),
+    }),
   scenarios: () => request<ScenarioInfo[]>("/api/scenarios"),
   loadScenario: (name: string) =>
     request<EngineState>(`/api/scenarios/${encodeURIComponent(name)}/load`, { method: "POST" }),

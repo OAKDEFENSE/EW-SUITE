@@ -7,13 +7,23 @@ import contextlib
 import logging
 import os
 from collections.abc import AsyncIterator
+from typing import Any, Literal
 
 from fastapi import FastAPI, HTTPException, Query, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import Response
 from pydantic import BaseModel
 
 from . import __version__
 from .engine import Engine
+from .library import (
+    LibraryError,
+    dump_library,
+    library_schema,
+    load_library_file,
+    merge_library,
+    parse_library,
+)
 from .models import (
     Alert,
     BlueNetwork,
@@ -48,6 +58,20 @@ class ReceiverUpdate(BaseModel):
     stop_hz: float | None = None
     n_bins: int | None = None
     detection_threshold_db: float | None = None
+
+
+class LibraryImport(BaseModel):
+    """Body of POST /api/library/import: a library document or bare entry list, plus mode."""
+
+    library: Any
+    mode: Literal["replace", "merge"] = "merge"
+
+
+class LibraryImportResult(BaseModel):
+    mode: Literal["replace", "merge"]
+    imported: int
+    total: int
+    ids: list[str]
 
 
 class Broadcaster:
@@ -90,11 +114,16 @@ async def _run_loop(app: FastAPI) -> None:
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     scenario = os.environ.get("EW_SCENARIO", "littoral_patrol")
     seed_env = os.environ.get("EW_SEED")
+    library_path = os.environ.get("EW_LIBRARY")
+    library = load_library_file(library_path) if library_path else None
     app.state.engine = Engine(
         scenario,
         seed=int(seed_env) if seed_env else None,
         terrain=os.environ.get("EW_TERRAIN", "synthetic"),
+        library=library,
     )
+    if library_path:
+        log.info("signal library loaded from %s (%d entries)", library_path, len(library or []))
     app.state.broadcaster = Broadcaster()
     task = asyncio.create_task(_run_loop(app))
     try:
@@ -145,6 +174,33 @@ def create_app() -> FastAPI:
     @app.get("/api/library", response_model=list[SignalLibraryEntry])
     def library() -> list[SignalLibraryEntry]:
         return engine().library
+
+    @app.get("/api/library/schema")
+    def library_schema_endpoint() -> dict[str, Any]:
+        return library_schema()
+
+    @app.get("/api/library/export")
+    def library_export() -> Response:
+        return Response(
+            content=dump_library(engine().library),
+            media_type="application/json",
+            headers={"Content-Disposition": 'attachment; filename="ew-signal-library.json"'},
+        )
+
+    @app.post("/api/library/import", response_model=LibraryImportResult)
+    def library_import(body: LibraryImport) -> LibraryImportResult:
+        try:
+            incoming = parse_library(body.library)
+            merged = merge_library(engine().library, incoming, body.mode)
+        except LibraryError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        engine().set_library(merged)
+        return LibraryImportResult(
+            mode=body.mode,
+            imported=len(incoming),
+            total=len(merged),
+            ids=[e.id for e in incoming],
+        )
 
     @app.get("/api/scenarios", response_model=list[ScenarioInfo])
     def scenarios() -> list[ScenarioInfo]:

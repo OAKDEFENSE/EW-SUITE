@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { AlertFeed } from "./components/AlertFeed";
+import { LibraryPanel } from "./components/LibraryPanel";
 import { LinksPanel } from "./components/LinksPanel";
 import { SpectrumPanel } from "./components/SpectrumPanel";
 import { StatusBar } from "./components/StatusBar";
@@ -24,6 +25,7 @@ export function App() {
   const [relayLinkId, setRelayLinkId] = useState<string | null>(null);
   const [relay, setRelay] = useState<RelayGrid | null>(null);
   const [relayBusy, setRelayBusy] = useState(false);
+  const [showLibrary, setShowLibrary] = useState(false);
   const clientRef = useRef<StreamClient | null>(null);
 
   useEffect(() => {
@@ -45,10 +47,14 @@ export function App() {
     return () => client.stop();
   }, []);
 
-  useEffect(() => {
+  const reloadLibrary = useCallback(() => {
     api.library().then(setLibrary).catch((e) => setError(String(e)));
-    api.scenarios().then(setScenarios).catch((e) => setError(String(e)));
   }, []);
+
+  useEffect(() => {
+    reloadLibrary();
+    api.scenarios().then(setScenarios).catch((e) => setError(String(e)));
+  }, [reloadLibrary]);
 
   const selectTrack = useCallback((id: string | null) => dispatch({ type: "select", trackId: id }), []);
 
@@ -151,7 +157,12 @@ export function App() {
         frameTimes={state.frameTimes}
         scenarios={scenarios}
         onLoadScenario={loadScenario}
+        libraryCount={library.length}
+        onOpenLibrary={() => setShowLibrary(true)}
       />
+      {showLibrary && (
+        <LibraryPanel library={library} onClose={() => setShowLibrary(false)} onChanged={reloadLibrary} />
+      )}
       {state.latestThreat && (
         <ThreatBanner
           alert={state.latestThreat}

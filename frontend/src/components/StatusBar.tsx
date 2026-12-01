@@ -9,9 +9,19 @@ interface Props {
   frameTimes: number[];
   scenarios: ScenarioInfo[];
   onLoadScenario: (name: string) => void;
+  libraryCount: number;
+  onOpenLibrary: () => void;
 }
 
-export function StatusBar({ connection, engine, frameTimes, scenarios, onLoadScenario }: Props) {
+export function StatusBar({
+  connection,
+  engine,
+  frameTimes,
+  scenarios,
+  onLoadScenario,
+  libraryCount,
+  onOpenLibrary,
+}: Props) {
   const tracks = engine?.tracks ?? [];
   const confirmed = tracks.filter((t) => t.status === "confirmed").length;
   const tentative = tracks.filter((t) => t.status === "tentative").length;
@@ -55,6 +65,12 @@ export function StatusBar({ connection, engine, frameTimes, scenarios, onLoadSce
       <div className={`status-item threat-pill threat-${threat}`}>
         <label>Threat</label>
         <span>{threat.toUpperCase()}</span>
+      </div>
+      <div className="status-item library">
+        <label>Library</label>
+        <button type="button" className="link mono" onClick={onOpenLibrary} title="View, import or export the signal library">
+          {libraryCount} sigs ▸
+        </button>
       </div>
       <div className="status-item scenario">
         <label>Scenario</label>

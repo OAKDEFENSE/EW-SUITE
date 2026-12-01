@@ -122,6 +122,18 @@ class Engine:
         )
         return self.receiver
 
+    def set_library(self, entries: list[SignalLibraryEntry]) -> list[SignalLibraryEntry]:
+        """Swap the signal library; existing tracks reclassify on their next update."""
+        self.library = list(entries)
+        self.tracker.library = self.library
+        self._push_alert(
+            ThreatLevel.NONE,
+            AlertKind.SYSTEM,
+            None,
+            f"Signal library loaded: {len(self.library)} entries",
+        )
+        return self.library
+
     def set_blue(self, network: BlueNetwork) -> BlueNetwork:
         self.blue = network
         self._link_states = {}

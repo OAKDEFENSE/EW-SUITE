@@ -73,6 +73,9 @@ docker compose up --build       # console on http://localhost:8080
 - **Jammer recognition**: a wideband-CW library entry classifies barrage jammers; the
   littoral scenario brings one up after 45 s so the UAS command uplink can be watched
   failing and the relay sites recomputed.
+- **Signal library as data**: 17 notional entries ship as JSON; operators load their own
+  with `EW_LIBRARY=/path.json` or import and export from the console at runtime, with
+  schema and consistency validation. Format in `backend/library/README.md`.
 - **Track detail**: smoothed parameters, PRF, library match notes, geolocation,
   range to fix.
 - **Alerts**: new emitter, threat, geolocation fix, track lost, system. High threats
@@ -88,7 +91,9 @@ docker compose up --build       # console on http://localhost:8080
 | `backend/ew_core/simulation.py` | Scenarios, emitters, ownship route, spectrum + PDW synthesis |
 | `backend/ew_core/detector.py` | Energy detection and PDW fusion |
 | `backend/ew_core/tracker.py` | Association, smoothing, aging, geolocation, reclassification |
-| `backend/ew_core/classifier.py` / `library.py` | Signal-library matching (notional, unclassified entries) |
+| `backend/ew_core/classifier.py` / `library.py` | Signal-library matching; library loading, validation, import/export |
+| `backend/ew_core/data/default_library.json` | The shipped signal library (notional, unclassified) |
+| `backend/library/` | Library file format documentation and an example import |
 | `backend/ew_core/geo.py` | Geodesy and least-squares bearing triangulation |
 | `backend/ew_core/terrain.py` | Elevation models: flat, synthetic coast, `.hgt` tile reader |
 | `backend/ew_core/propagation.py` | Terrain-aware path loss and vectorised coverage grids |
@@ -108,6 +113,8 @@ docker compose up --build       # console on http://localhost:8080
 | GET | `/api/tracks`, `/api/tracks/{id}` | Emitter tracks |
 | GET | `/api/alerts` | Last 200 alerts |
 | GET | `/api/library` | Signal library |
+| GET | `/api/library/export`, `/api/library/schema` | Library download and JSON Schema |
+| POST | `/api/library/import` | Merge or replace the live library from a JSON document |
 | GET | `/api/scenarios`, POST `/api/scenarios/{name}/load` | Scenario catalogue and switch |
 | GET / PUT | `/api/receiver` | Tuned band, bin count, detection threshold |
 | GET | `/api/terrain`, `/api/terrain/elevation`, `/api/terrain/grid` | Terrain model, point elevation, elevation raster |
@@ -134,6 +141,7 @@ CI runs the same on every push and pull request (`.github/workflows/ci.yml`).
 | `EW_SCENARIO` | `littoral_patrol` | Scenario loaded at start |
 | `EW_TICK_HZ` | `5` | Engine / stream rate |
 | `EW_SEED` | unset | Fix the simulation RNG seed |
+| `EW_LIBRARY` | shipped set | Path to a JSON signal library to load at startup |
 | `EW_TERRAIN` | `synthetic` | `flat`, `synthetic`, or `hgt:/path/to/tiles` for real elevation data |
 | `EW_PORT` | `8000` | Backend port |
 | `EW_CORS_ORIGINS` | `*` | Comma-separated allowed origins |
@@ -156,5 +164,4 @@ backend with `EW_TERRAIN=hgt:/path/to/tiles`. Missing tiles read as sea level.
   `acquire()` contract.
 - Multi-platform bearing fusion and TDOA geolocation.
 - Persisted mission log and replay.
-- Operator-editable signal library with import / export.
 - Authentication and role separation for the console.

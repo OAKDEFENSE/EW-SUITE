@@ -22,7 +22,9 @@ pipeline (simulated receiver → detector → tracker/geolocation/classifier →
 - Blue-force link budgets live in `links.py`; interference comes only from geolocated
   tracks with an EIRP estimate (never from simulation truth), so the console reflects what
   the ESM picture actually knows.
-- Signal library entries are notional and unclassified. Do not add real system parameters.
+- The signal library is data: `backend/ew_core/data/default_library.json`, loaded and
+  validated by `library.py`. Add or change entries there, not in Python. Entries are notional
+  and unclassified. Do not add real system parameters. Format: `backend/library/README.md`.
 - Pure logic (geo, detector, tracker, classifier, store reducer, formatters) gets unit tests.
   UI components are exercised via typecheck and build only.
 - Ruff (line length 100) for Python; TypeScript strict mode for the frontend.

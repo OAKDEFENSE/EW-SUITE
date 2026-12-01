@@ -1,224 +1,134 @@
-"""Notional signal library used for emitter classification.
+"""Signal library: loading, validation, import and export.
 
-Every entry here is generic, textbook-level and unclassified. Parameter ranges describe
-broad equipment categories, not specific systems.
+The shipped library is the JSON file ``ew_core/data/default_library.json``. Every entry
+there is generic, textbook-level and unclassified: parameter ranges describe broad
+equipment categories, not specific systems. Operators load their own sets with
+``EW_LIBRARY=/path/to/library.json`` at startup or through ``POST /api/library/import``.
+
+File format (``version`` 1)::
+
+    {"version": 1, "entries": [ {SignalLibraryEntry}, ... ]}
+
+A bare JSON array of entries is accepted too. See ``library_schema()`` for the entry schema.
 """
 
 from __future__ import annotations
 
-from .models import EmitterClass, SignalLibraryEntry, ThreatLevel
+import json
+from importlib import resources
+from pathlib import Path
+from typing import Any, Literal
+
+from pydantic import BaseModel, Field, ValidationError
+
+from .models import SignalLibraryEntry
 
 MHZ = 1e6
 GHZ = 1e9
+LIBRARY_FORMAT_VERSION = 1
 
-DEFAULT_LIBRARY: list[SignalLibraryEntry] = [
-    SignalLibraryEntry(
-        id="VHF-TAC",
-        name="VHF tactical voice net",
-        emitter_class=EmitterClass.VOICE_COMMS,
-        threat=ThreatLevel.LOW,
-        freq_min_hz=30 * MHZ,
-        freq_max_hz=88 * MHZ,
-        pulsed=False,
-        notes="Narrowband FM push-to-talk; intermittent carrier.",
-    ),
-    SignalLibraryEntry(
-        id="VHF-MAR",
-        name="Marine VHF voice",
-        emitter_class=EmitterClass.VOICE_COMMS,
-        threat=ThreatLevel.NONE,
-        freq_min_hz=156 * MHZ,
-        freq_max_hz=162.05 * MHZ,
-        pulsed=False,
-        notes="International maritime mobile band.",
-    ),
-    SignalLibraryEntry(
-        id="UAS-C2-433",
-        name="433 MHz long-range UAS control link",
-        emitter_class=EmitterClass.UAS_CONTROL,
-        threat=ThreatLevel.MEDIUM,
-        freq_min_hz=433 * MHZ,
-        freq_max_hz=435 * MHZ,
-        pulsed=False,
-        bw_max_hz=12 * MHZ,
-        notes="Narrowband LoRa / FSK class control and telemetry, tens of km range.",
-    ),
-    SignalLibraryEntry(
-        id="UAS-C2-900",
-        name="900 MHz UAS control / telemetry link",
-        emitter_class=EmitterClass.UAS_CONTROL,
-        threat=ThreatLevel.MEDIUM,
-        freq_min_hz=860 * MHZ,
-        freq_max_hz=930 * MHZ,
-        pulsed=False,
-        bw_max_hz=12 * MHZ,
-        notes="Frequency-hopping spread spectrum control links; covers EU 868 and US 915 bands.",
-    ),
-    SignalLibraryEntry(
-        id="DL-L",
-        name="L-band tactical data link",
-        emitter_class=EmitterClass.DATA_LINK,
-        threat=ThreatLevel.MEDIUM,
-        freq_min_hz=960 * MHZ,
-        freq_max_hz=1215 * MHZ,
-        pulsed=True,
-        pri_min_us=5,
-        pri_max_us=40,
-        pw_min_us=2,
-        pw_max_us=10,
-        notes="TDMA pulsed terminal; frequency-hopping variants show as wide band.",
-    ),
-    SignalLibraryEntry(
-        id="SR-L",
-        name="L-band long-range surveillance radar",
-        emitter_class=EmitterClass.SURVEILLANCE_RADAR,
-        threat=ThreatLevel.LOW,
-        freq_min_hz=1.215 * GHZ,
-        freq_max_hz=1.4 * GHZ,
-        pulsed=True,
-        pri_min_us=2000,
-        pri_max_us=4500,
-        pw_min_us=20,
-        pw_max_us=300,
-        notes="Long PRI, long pulse; slow mechanical scan.",
-    ),
-    SignalLibraryEntry(
-        id="UAS-C2-24",
-        name="2.4 GHz UAS command link",
-        emitter_class=EmitterClass.UAS_CONTROL,
-        threat=ThreatLevel.MEDIUM,
-        freq_min_hz=2.4 * GHZ,
-        freq_max_hz=2.4835 * GHZ,
-        pulsed=False,
-        bw_max_hz=12 * MHZ,
-        notes="ISM-band spread spectrum control uplink, a few MHz wide.",
-    ),
-    SignalLibraryEntry(
-        id="UAS-DL-24",
-        name="2.4 GHz UAS digital video / control link",
-        emitter_class=EmitterClass.UAS_VIDEO,
-        threat=ThreatLevel.MEDIUM,
-        freq_min_hz=2.4 * GHZ,
-        freq_max_hz=2.4835 * GHZ,
-        pulsed=False,
-        bw_min_hz=12 * MHZ,
-        bw_max_hz=30 * MHZ,
-        notes="OFDM digital link carrying video and control, 10-20 MHz wide.",
-    ),
-    SignalLibraryEntry(
-        id="SR-S",
-        name="S-band air surveillance radar",
-        emitter_class=EmitterClass.SURVEILLANCE_RADAR,
-        threat=ThreatLevel.LOW,
-        freq_min_hz=2.7 * GHZ,
-        freq_max_hz=3.1 * GHZ,
-        pulsed=True,
-        pri_min_us=700,
-        pri_max_us=1300,
-        pw_min_us=0.8,
-        pw_max_us=25,
-        notes="Airport / coastal air surveillance class.",
-    ),
-    SignalLibraryEntry(
-        id="UAS-DL-C",
-        name="C-band UAS line-of-sight data link",
-        emitter_class=EmitterClass.DATA_LINK,
-        threat=ThreatLevel.MEDIUM,
-        freq_min_hz=4.4 * GHZ,
-        freq_max_hz=5.0 * GHZ,
-        pulsed=False,
-        bw_min_hz=4 * MHZ,
-        bw_max_hz=30 * MHZ,
-        notes="Tactical UAS payload and control data link class, directional.",
-    ),
-    SignalLibraryEntry(
-        id="UAS-C2-C",
-        name="C-band UAS command and control link",
-        emitter_class=EmitterClass.UAS_CONTROL,
-        threat=ThreatLevel.MEDIUM,
-        freq_min_hz=5.030 * GHZ,
-        freq_max_hz=5.091 * GHZ,
-        pulsed=False,
-        bw_max_hz=12 * MHZ,
-        notes="Protected UAS C2 allocation; narrowband, long range.",
-    ),
-    SignalLibraryEntry(
-        id="UAS-C2-58",
-        name="5.8 GHz UAS control link",
-        emitter_class=EmitterClass.UAS_CONTROL,
-        threat=ThreatLevel.MEDIUM,
-        freq_min_hz=5.725 * GHZ,
-        freq_max_hz=5.875 * GHZ,
-        pulsed=False,
-        bw_max_hz=12 * MHZ,
-        notes="Narrowband control in the 5.8 GHz ISM band; distinguished from video by width.",
-    ),
-    SignalLibraryEntry(
-        id="UAS-VID-58",
-        name="5.8 GHz UAS video downlink",
-        emitter_class=EmitterClass.UAS_VIDEO,
-        threat=ThreatLevel.MEDIUM,
-        freq_min_hz=5.725 * GHZ,
-        freq_max_hz=5.875 * GHZ,
-        pulsed=False,
-        bw_min_hz=12 * MHZ,
-        bw_max_hz=30 * MHZ,
-        notes="Analogue or digital FPV video, 10-40 MHz wide.",
-    ),
-    SignalLibraryEntry(
-        id="FC-X",
-        name="X-band fire control / tracking radar",
-        emitter_class=EmitterClass.FIRE_CONTROL_RADAR,
-        threat=ThreatLevel.HIGH,
-        freq_min_hz=8.5 * GHZ,
-        freq_max_hz=9.25 * GHZ,
-        pulsed=True,
-        pri_min_us=40,
-        pri_max_us=450,
-        pw_min_us=0.1,
-        pw_max_us=3,
-        notes="High PRF, short pulse. Steady illumination indicates a track lock.",
-    ),
-    SignalLibraryEntry(
-        id="NAV-X",
-        name="X-band marine navigation radar",
-        emitter_class=EmitterClass.NAVIGATION_RADAR,
-        threat=ThreatLevel.NONE,
-        freq_min_hz=9.3 * GHZ,
-        freq_max_hz=9.5 * GHZ,
-        pulsed=True,
-        pri_min_us=250,
-        pri_max_us=1600,
-        pw_min_us=0.04,
-        pw_max_us=1.5,
-        notes="Commercial magnetron navigation radar, 20-48 rpm scan.",
-    ),
-    SignalLibraryEntry(
-        id="JAM-WB",
-        name="Wideband noise jammer",
-        emitter_class=EmitterClass.JAMMER,
-        threat=ThreatLevel.HIGH,
-        freq_min_hz=400 * MHZ,
-        freq_max_hz=6 * GHZ,
-        pulsed=False,
-        bw_min_hz=30 * MHZ,
-        notes="Continuous wideband noise, far wider than any comms or video link in band.",
-    ),
-    SignalLibraryEntry(
-        id="FC-KU",
-        name="Ku-band fire control radar",
-        emitter_class=EmitterClass.FIRE_CONTROL_RADAR,
-        threat=ThreatLevel.HIGH,
-        freq_min_hz=15.0 * GHZ,
-        freq_max_hz=17.5 * GHZ,
-        pulsed=True,
-        pri_min_us=20,
-        pri_max_us=300,
-        pw_min_us=0.05,
-        pw_max_us=2,
-        notes="Short-range precision tracker.",
-    ),
-]
+
+class LibraryDocument(BaseModel):
+    """On-disk / on-the-wire container for a library."""
+
+    version: int = Field(default=LIBRARY_FORMAT_VERSION, ge=1, le=LIBRARY_FORMAT_VERSION)
+    entries: list[SignalLibraryEntry]
+
+
+class LibraryError(ValueError):
+    """Raised for a library that parses but fails the consistency rules."""
+
+
+def validate_library(entries: list[SignalLibraryEntry]) -> list[SignalLibraryEntry]:
+    """Apply the consistency rules a schema cannot express. Returns the entries unchanged."""
+    seen: set[str] = set()
+    problems: list[str] = []
+    for e in entries:
+        if not e.id.strip():
+            problems.append("an entry has an empty id")
+        if e.id in seen:
+            problems.append(f"duplicate id {e.id!r}")
+        seen.add(e.id)
+        if e.freq_min_hz <= 0 or e.freq_max_hz <= e.freq_min_hz:
+            problems.append(f"{e.id}: freq_min_hz must be > 0 and < freq_max_hz")
+        if (e.pri_min_us is None) != (e.pri_max_us is None):
+            problems.append(f"{e.id}: pri_min_us and pri_max_us must be given together")
+        if (e.pw_min_us is None) != (e.pw_max_us is None):
+            problems.append(f"{e.id}: pw_min_us and pw_max_us must be given together")
+        if e.pri_min_us is not None and e.pri_max_us is not None and e.pri_min_us > e.pri_max_us:
+            problems.append(f"{e.id}: pri_min_us > pri_max_us")
+        if e.pw_min_us is not None and e.pw_max_us is not None and e.pw_min_us > e.pw_max_us:
+            problems.append(f"{e.id}: pw_min_us > pw_max_us")
+        if not e.pulsed and (e.pri_min_us is not None or e.pw_min_us is not None):
+            problems.append(f"{e.id}: pulse ranges given for a continuous-wave entry")
+        if e.bw_min_hz is not None and e.bw_max_hz is not None and e.bw_min_hz > e.bw_max_hz:
+            problems.append(f"{e.id}: bw_min_hz > bw_max_hz")
+        if (e.bw_min_hz is not None and e.bw_min_hz < 0) or (
+            e.bw_max_hz is not None and e.bw_max_hz <= 0
+        ):
+            problems.append(f"{e.id}: bandwidth limits must be positive")
+    if problems:
+        raise LibraryError("; ".join(problems))
+    return entries
+
+
+def parse_library(data: Any) -> list[SignalLibraryEntry]:
+    """Parse a decoded JSON document (container object or bare list) into validated entries."""
+    try:
+        if isinstance(data, list):
+            doc = LibraryDocument(entries=data)
+        else:
+            doc = LibraryDocument.model_validate(data)
+    except ValidationError as exc:
+        raise LibraryError(str(exc)) from exc
+    return validate_library(doc.entries)
+
+
+def load_library_text(text: str) -> list[SignalLibraryEntry]:
+    try:
+        data = json.loads(text)
+    except json.JSONDecodeError as exc:
+        raise LibraryError(f"invalid JSON: {exc}") from exc
+    return parse_library(data)
+
+
+def load_library_file(path: str | Path) -> list[SignalLibraryEntry]:
+    return load_library_text(Path(path).read_text(encoding="utf-8"))
+
+
+def dump_library(entries: list[SignalLibraryEntry]) -> str:
+    doc = LibraryDocument(entries=entries)
+    return json.dumps(doc.model_dump(exclude_none=True), indent=2) + "\n"
+
+
+def library_schema() -> dict[str, Any]:
+    """JSON Schema for the library document, for tooling and for the API."""
+    return LibraryDocument.model_json_schema()
+
+
+def merge_library(
+    current: list[SignalLibraryEntry],
+    incoming: list[SignalLibraryEntry],
+    mode: Literal["replace", "merge"],
+) -> list[SignalLibraryEntry]:
+    """``replace`` discards the current set; ``merge`` overrides matching ids and appends."""
+    if mode == "replace":
+        return validate_library(list(incoming))
+    by_id = {e.id: e for e in current}
+    order = [e.id for e in current]
+    for e in incoming:
+        if e.id not in by_id:
+            order.append(e.id)
+        by_id[e.id] = e
+    return validate_library([by_id[i] for i in order])
+
+
+def _load_default() -> list[SignalLibraryEntry]:
+    text = resources.files("ew_core.data").joinpath("default_library.json").read_text("utf-8")
+    return load_library_text(text)
+
+
+DEFAULT_LIBRARY: list[SignalLibraryEntry] = _load_default()
 
 
 def get_entry(library: list[SignalLibraryEntry], entry_id: str) -> SignalLibraryEntry | None:

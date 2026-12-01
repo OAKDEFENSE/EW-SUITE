@@ -211,3 +211,17 @@ tbody tr.threat-row-high td:first-child, tbody tr.threat-row-critical td:first-c
 .relay-ramp { height: 8px; width: 160px; border-radius: 2px; background: linear-gradient(90deg, rgb(200,50,40) 0 30%, rgb(225,180,60) 30% 50%, rgb(120,200,120) 50%, rgb(30,170,90)); }
 .alert-link .kind { color: var(--medium); }
 .alert-link.sev-high .kind, .alert-link.sev-high .msg { color: var(--high); font-weight: 600; }
+
+/* Library modal */
+.status-item.library { margin-left: auto; }
+.status-item.scenario { margin-left: 0; }
+.status-item.library .link { color: var(--accent); }
+.modal-backdrop { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.6); z-index: 2000; display: flex; align-items: center; justify-content: center; padding: 24px; }
+.modal { background: var(--panel); border: 1px solid var(--line); border-radius: 4px; width: min(1300px, 100%); max-height: 100%; display: flex; flex-direction: column; overflow: hidden; }
+.modal .table-scroll { max-height: 60vh; }
+.modal td.notes-cell { white-space: normal; max-width: 320px; color: var(--dim); font-size: 11px; }
+.button-link { font: inherit; font-size: 13px; color: var(--text); background: var(--panel-2); border: 1px solid var(--line); border-radius: 3px; padding: 3px 8px; text-decoration: none; }
+.button-link:hover { border-color: var(--accent); }
+.library-summary { padding: 4px 10px; border-bottom: 1px solid var(--line); }
+.import-result { padding: 4px 10px; color: var(--low); border-bottom: 1px solid var(--line); font-size: 12px; }
+.library-foot { padding: 6px 10px; margin: 0; border-top: 1px solid var(--line); }

@@ -126,3 +126,51 @@ def test_blue_network_and_links(client):
     body = r.json()
     assert len(body["margin_db"]) == 12 and body["link_id"] == "L1"
     assert client.get("/api/links/NOPE/relay-grid").status_code == 404
+
+
+def test_library_import_export_schema(client):
+    schema = client.get("/api/library/schema").json()
+    assert "entries" in schema["properties"]
+    r = client.get("/api/library/export")
+    assert r.status_code == 200
+    assert r.headers["content-disposition"].startswith("attachment")
+    exported = r.json()
+    assert exported["version"] == 1 and len(exported["entries"]) == 17
+
+    new_entry = {
+        "id": "UAS-VID-13",
+        "name": "1.3 GHz analogue FPV video",
+        "emitter_class": "uas_video",
+        "threat": "medium",
+        "freq_min_hz": 1.2e9,
+        "freq_max_hz": 1.36e9,
+        "pulsed": False,
+        "bw_min_hz": 12e6,
+        "bw_max_hz": 30e6,
+    }
+    r = client.post("/api/library/import", json={"library": [new_entry], "mode": "merge"})
+    assert r.status_code == 200
+    body = r.json()
+    assert body["imported"] == 1 and body["total"] == 18 and body["ids"] == ["UAS-VID-13"]
+    assert any(e["id"] == "UAS-VID-13" for e in client.get("/api/library").json())
+
+    # Replace with the exported document (round trip) drops the merged entry again.
+    r = client.post("/api/library/import", json={"library": exported, "mode": "replace"})
+    assert r.status_code == 200 and r.json()["total"] == 17
+
+    # Validation failures are reported, not applied.
+    bad = {**new_entry, "freq_max_hz": 1e9}
+    r = client.post("/api/library/import", json={"library": [bad], "mode": "merge"})
+    assert r.status_code == 422 and "freq_min_hz" in r.json()["detail"]
+    assert len(client.get("/api/library").json()) == 17
+
+
+def test_library_env_file_loads_at_startup(tmp_path, monkeypatch):
+    path = tmp_path / "lib.json"
+    path.write_text(
+        '{"version": 1, "entries": [{"id": "ONLY", "name": "only", "emitter_class": "voice_comms",'
+        ' "threat": "low", "freq_min_hz": 1e8, "freq_max_hz": 2e8, "pulsed": false}]}'
+    )
+    monkeypatch.setenv("EW_LIBRARY", str(path))
+    with TestClient(create_app()) as c:
+        assert [e["id"] for e in c.get("/api/library").json()] == ["ONLY"]
