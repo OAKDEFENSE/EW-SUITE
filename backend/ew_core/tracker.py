@@ -59,6 +59,7 @@ class _Track:
     geo_alerted: bool = False
     est_eirp_dbm: float | None = None
     los: bool | None = None
+    node_ids: set[str] = field(default_factory=set)
     # Two minutes of bearings at 5 Hz: a long baseline for a moving platform while still
     # tracking slowly moving emitters.
     bearing_obs: deque[tuple[float, float, float]] = field(
@@ -87,6 +88,7 @@ class _Track:
             peak_power_dbm=self.peak_power_dbm,
             est_eirp_dbm=self.est_eirp_dbm,
             los=self.los,
+            node_ids=sorted(self.node_ids),
         )
 
 
@@ -110,8 +112,10 @@ class Tracker:
         max_geo_error_m: float = 50_000.0,
         max_geo_error_frac: float = 0.5,
         propagation: PropagationModel | None = None,
+        node_id: str = "node-1",
     ) -> None:
         self.library = library
+        self.node_id = node_id
         self.propagation = propagation
         self.max_geo_error_m = max_geo_error_m
         self.max_geo_error_frac = max_geo_error_frac
@@ -206,6 +210,7 @@ class Tracker:
             last_seen=now,
         )
         tr.power_hist.append(det.power_dbm)
+        tr.node_ids.add(self.node_id)
         self._record_bearing(tr, det, ownship, now)
         self._tracks[tr.id] = tr
 
@@ -233,6 +238,7 @@ class Tracker:
                 )
         tr.hits += 1
         tr.last_seen = now
+        tr.node_ids.add(self.node_id)
         if tr.status == TrackStatus.LOST:
             confirmed = tr.hits >= self.confirm_hits
             tr.status = TrackStatus.CONFIRMED if confirmed else TrackStatus.TENTATIVE

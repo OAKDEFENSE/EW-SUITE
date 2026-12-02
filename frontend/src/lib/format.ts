@@ -1,3 +1,14 @@
+import type { ClockSource } from "./types";
+
+/** Short label for a node's clock: source plus one-sigma uncertainty when known. */
+export function formatClock(source: ClockSource, uncertaintyS: number | null): string {
+  const label = source === "simulation" ? "SIM" : source.toUpperCase();
+  if (uncertaintyS === null || !Number.isFinite(uncertaintyS)) return label;
+  if (uncertaintyS < 1e-3) return `${label} ±${(uncertaintyS * 1e6).toFixed(0)} µs`;
+  if (uncertaintyS < 1) return `${label} ±${(uncertaintyS * 1e3).toFixed(0)} ms`;
+  return `${label} ±${uncertaintyS.toFixed(1)} s`;
+}
+
 export function formatFreq(hz: number, digits?: number): string {
   if (!Number.isFinite(hz)) return "—";
   if (hz >= 1e9) return `${(hz / 1e9).toFixed(digits ?? 3)} GHz`;

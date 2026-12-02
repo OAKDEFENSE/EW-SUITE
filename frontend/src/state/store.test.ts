@@ -19,12 +19,14 @@ function track(id: string, threat: EmitterTrack["classification"]["threat"], sta
     peak_power_dbm: null,
     est_eirp_dbm: null,
     los: null,
+    node_ids: ["node-1"],
   };
 }
 
 function engine(tracks: EmitterTrack[]): EngineState {
   return {
     time: 1,
+    node: { node_id: "node-1", clock_source: "simulation", clock_uncertainty_s: null },
     scenario: "s",
     receiver: { start_hz: 0, stop_hz: 1, n_bins: 1, detection_threshold_db: 10 },
     ownship: { position: { lat: 0, lon: 0, alt_m: 0 }, heading_deg: 0, speed_mps: 0 },
@@ -56,7 +58,7 @@ describe("reducer", () => {
   });
 
   it("latches the most recent threat alert until dismissed", () => {
-    const alert: Alert = { id: 1, time: 0, severity: "high", kind: "threat", track_id: "E-001", message: "THREAT" };
+    const alert: Alert = { id: 1, time: 0, severity: "high", kind: "threat", track_id: "E-001", message: "THREAT", node_id: "node-1" };
     let s = reducer(initialState, { type: "frame", data: engine([]), newAlerts: [alert], receivedAt: 0 });
     expect(s.latestThreat?.id).toBe(1);
     s = reducer(s, { type: "frame", data: engine([]), newAlerts: [], receivedAt: 200 });
@@ -68,8 +70,8 @@ describe("reducer", () => {
 
 describe("reducer threat seeding", () => {
   it("surfaces a recent threat from history on the first frame only", () => {
-    const old: Alert = { id: 1, time: 0, severity: "high", kind: "threat", track_id: "E-001", message: "old" };
-    const recent: Alert = { id: 2, time: 900, severity: "high", kind: "threat", track_id: "E-002", message: "recent" };
+    const old: Alert = { id: 1, time: 0, severity: "high", kind: "threat", track_id: "E-001", message: "old", node_id: "node-1" };
+    const recent: Alert = { id: 2, time: 900, severity: "high", kind: "threat", track_id: "E-002", message: "recent", node_id: "node-1" };
     const data = { ...engine([]), time: 1000, alerts: [old, recent] };
     let s = reducer(initialState, { type: "frame", data, newAlerts: [], receivedAt: 0 });
     expect(s.latestThreat?.id).toBe(2);
@@ -78,7 +80,7 @@ describe("reducer threat seeding", () => {
     expect(s.latestThreat).toBeNull();
   });
   it("does not seed from stale history", () => {
-    const old: Alert = { id: 1, time: 0, severity: "high", kind: "threat", track_id: "E-001", message: "old" };
+    const old: Alert = { id: 1, time: 0, severity: "high", kind: "threat", track_id: "E-001", message: "old", node_id: "node-1" };
     const data = { ...engine([]), time: 1000, alerts: [old] };
     const s = reducer(initialState, { type: "frame", data, newAlerts: [], receivedAt: 0 });
     expect(s.latestThreat).toBeNull();

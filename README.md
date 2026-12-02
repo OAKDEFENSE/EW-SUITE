@@ -109,6 +109,7 @@ docker compose up --build       # console on http://localhost:8080
 | Method | Path | Purpose |
 | --- | --- | --- |
 | GET | `/api/health` | Liveness, version, scenario, tick rate |
+| GET | `/api/node` | Node identity and clock source / uncertainty |
 | GET | `/api/state` | Full engine state (receiver, ownship, spectrum, tracks, alerts) |
 | GET | `/api/tracks`, `/api/tracks/{id}` | Emitter tracks |
 | GET | `/api/alerts` | Last 200 alerts |
@@ -145,6 +146,8 @@ CI runs the same on every push and pull request (`.github/workflows/ci.yml`).
 | `EW_TERRAIN` | `synthetic` | `flat`, `synthetic`, or `hgt:/path/to/tiles` for real elevation data |
 | `EW_PORT` | `8000` | Backend port |
 | `EW_CORS_ORIGINS` | `*` | Comma-separated allowed origins |
+| `EW_NODE_ID` | `node-1` | Sensor node identity stamped on tracks, alerts and log records |
+| `EW_EVENT_LOG` | unset | Append every alert, with the track snapshot behind it, to this JSON Lines file |
 | `VITE_TILE_URL` | OpenStreetMap | Map tile template; point at a local server for offline use |
 
 ## Terrain data

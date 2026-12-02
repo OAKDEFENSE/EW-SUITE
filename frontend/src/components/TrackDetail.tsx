@@ -71,6 +71,7 @@ export function TrackDetail({ track, entry, now, ownship }: Props) {
         <Row label="Confidence">{(c.confidence * 100).toFixed(0)}%</Row>
         <Row label="Library">{c.library_id ?? "—"}</Row>
         <Row label="Hits">{track.hits}</Row>
+        <Row label="Sensors">{track.node_ids.length ? track.node_ids.join(", ") : "—"}</Row>
         <Row label="First seen">{formatUtc(track.first_seen)}</Row>
         <Row label="Last seen">
           {formatUtc(track.last_seen)} <span className="dim">({formatAge(now - track.last_seen)} ago)</span>

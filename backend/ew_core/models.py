@@ -61,6 +61,28 @@ class SignalLibraryEntry(BaseModel):
     notes: str = ""
 
 
+class ClockSource(StrEnum):
+    """Where a sensor node's timestamps come from. Only ``simulation`` and ``system`` exist
+    today; ``gnss`` and ``ptp`` are reserved for fielded nodes with a disciplined clock."""
+
+    SIMULATION = "simulation"
+    SYSTEM = "system"
+    GNSS = "gnss"
+    PTP = "ptp"
+
+
+class NodeInfo(BaseModel):
+    """Identity and clock quality of the sensor node producing detections and tracks."""
+
+    node_id: str = Field(description="Stable identifier of this sensor node")
+    clock_source: ClockSource
+    clock_uncertainty_s: float | None = Field(
+        default=None,
+        ge=0.0,
+        description="One-sigma timestamp uncertainty in seconds; null when not known",
+    )
+
+
 class Position(BaseModel):
     lat: float
     lon: float
@@ -134,6 +156,9 @@ class EmitterTrack(BaseModel):
     los: bool | None = Field(
         default=None, description="Whether the geolocated fix is line-of-sight from ownship"
     )
+    node_ids: list[str] = Field(
+        default_factory=list, description="Sensor nodes that contributed detections"
+    )
 
 
 class AlertKind(StrEnum):
@@ -152,6 +177,7 @@ class Alert(BaseModel):
     kind: AlertKind
     track_id: str | None
     message: str
+    node_id: str | None = Field(default=None, description="Node that raised the alert")
 
 
 class SpectrumFrame(BaseModel):
@@ -309,6 +335,7 @@ class RelayGrid(BaseModel):
 class EngineState(BaseModel):
     time: float
     scenario: str
+    node: NodeInfo
     receiver: ReceiverConfig
     ownship: Ownship
     spectrum: SpectrumFrame
