@@ -87,6 +87,13 @@ docker compose up --build       # console on http://localhost:8080
   seek and 0.5–8× speed. Every frame carries a `source` label (`simulation`, `live` or
   `replay`) and the console shows a fixed REPLAY banner while replaying, so recorded data
   is never shown as live. `python -m ew_core.record` writes a recording headlessly.
+- **Batch evaluation against simulation truth**: `python -m ew_core.evaluate --trials 10
+  --duration 120 --jitter-m 2000` runs the pipeline headlessly over seeds (noise, DF error,
+  pulse jitter, optional random emitter placement) and scores every simulated emitter:
+  detection rate and latency, classification accuracy, geolocation rate, fix error against
+  the truth position, and whether the reported error radius actually contained it. False
+  confirmed tracks are counted. Output is a text table plus optional JSON and CSV, every row
+  labelled `simulation`.
 
 ## Repository layout
 
@@ -175,6 +182,4 @@ backend with `EW_TERRAIN=hgt:/path/to/tiles`. Missing tiles read as sea level.
 - Hardware receiver adapter (SoapySDR / vendor ESM API) implementing the
   `acquire()` contract.
 - Multi-platform bearing fusion and TDOA geolocation.
-- Batch scenario runs with detection latency and geolocation error against simulation
-  truth.
 - Authentication and role separation for the console.

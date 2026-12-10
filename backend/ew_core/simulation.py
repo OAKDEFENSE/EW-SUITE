@@ -22,6 +22,7 @@ from .models import (
     BlueNetwork,
     BlueNode,
     BlueNodeKind,
+    EmitterClass,
     Ownship,
     Position,
     PulseParams,
@@ -58,6 +59,7 @@ class SimEmitter:
     heading_deg: float = 0.0
     alt_m: float = 10.0  # antenna height above ground level
     start_time_s: float = 0.0  # silent until this scenario time
+    truth_class: EmitterClass | None = None  # what a correct classification would report
 
     def step(self, dt: float) -> None:
         if self.speed_mps > 0:
@@ -289,6 +291,7 @@ def build_scenarios() -> dict[str, Scenario]:
         emitters=[
             SimEmitter(
                 id="SIM-ASR",
+                truth_class=EmitterClass.SURVEILLANCE_RADAR,
                 name="Coastal air surveillance radar",
                 lat=55.35,
                 lon=-1.55,
@@ -304,6 +307,7 @@ def build_scenarios() -> dict[str, Scenario]:
             ),
             SimEmitter(
                 id="SIM-NAV",
+                truth_class=EmitterClass.NAVIGATION_RADAR,
                 name="Merchant vessel navigation radar",
                 lat=55.75,
                 lon=-0.40,
@@ -321,6 +325,7 @@ def build_scenarios() -> dict[str, Scenario]:
             ),
             SimEmitter(
                 id="SIM-FCR",
+                truth_class=EmitterClass.FIRE_CONTROL_RADAR,
                 name="Patrol craft fire control radar",
                 lat=55.95,
                 lon=-0.10,
@@ -336,6 +341,7 @@ def build_scenarios() -> dict[str, Scenario]:
             ),
             SimEmitter(
                 id="SIM-DL",
+                truth_class=EmitterClass.DATA_LINK,
                 name="Patrol craft data link terminal",
                 lat=55.95,
                 lon=-0.10,
@@ -350,6 +356,7 @@ def build_scenarios() -> dict[str, Scenario]:
             ),
             SimEmitter(
                 id="SIM-VHF",
+                truth_class=EmitterClass.VOICE_COMMS,
                 name="VHF tactical voice net",
                 lat=55.30,
                 lon=-1.60,
@@ -361,6 +368,7 @@ def build_scenarios() -> dict[str, Scenario]:
             ),
             SimEmitter(
                 id="SIM-JAM",
+                truth_class=EmitterClass.JAMMER,
                 name="Trawler barrage jammer",
                 lat=55.55,
                 lon=-1.30,
@@ -374,6 +382,7 @@ def build_scenarios() -> dict[str, Scenario]:
             ),
             SimEmitter(
                 id="SIM-VHF-INLAND",
+                truth_class=EmitterClass.VOICE_COMMS,
                 name="Inland VHF repeater",
                 lat=55.42,
                 lon=-2.35,
@@ -384,6 +393,7 @@ def build_scenarios() -> dict[str, Scenario]:
             ),
             SimEmitter(
                 id="SIM-MAR",
+                truth_class=EmitterClass.VOICE_COMMS,
                 name="Merchant vessel marine VHF",
                 lat=55.75,
                 lon=-0.40,
@@ -397,6 +407,7 @@ def build_scenarios() -> dict[str, Scenario]:
             ),
             SimEmitter(
                 id="SIM-UAS-C2",
+                truth_class=EmitterClass.UAS_CONTROL,
                 name="Small UAS command link",
                 lat=55.80,
                 lon=-0.90,
@@ -409,6 +420,7 @@ def build_scenarios() -> dict[str, Scenario]:
             ),
             SimEmitter(
                 id="SIM-UAS-VID",
+                truth_class=EmitterClass.UAS_VIDEO,
                 name="Small UAS video downlink",
                 lat=55.80,
                 lon=-0.90,
@@ -435,6 +447,7 @@ def build_scenarios() -> dict[str, Scenario]:
         emitters=[
             SimEmitter(
                 id="SIM-ASR",
+                truth_class=EmitterClass.SURVEILLANCE_RADAR,
                 name="Coastal air surveillance radar",
                 lat=55.35,
                 lon=-1.55,
@@ -448,6 +461,7 @@ def build_scenarios() -> dict[str, Scenario]:
             ),
             SimEmitter(
                 id="SIM-NAV",
+                truth_class=EmitterClass.NAVIGATION_RADAR,
                 name="Fishing vessel navigation radar",
                 lat=55.70,
                 lon=-0.80,

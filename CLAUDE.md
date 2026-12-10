@@ -25,6 +25,9 @@ pipeline (simulated receiver → detector → tracker/geolocation/classifier →
 - Every state frame carries `source` (`simulation` | `live` | `replay`). Recording and
   replay live in `recorder.py`; replayed frames are relabelled `replay` and the console
   shows a banner. Never emit recorded, generated or simulated data labelled `live`.
+- `evaluate.py` scores the pipeline against simulation truth (`SimEmitter.truth_class`,
+  positions). Keep truth on the simulation side only; detector, tracker and classifier never
+  see it. Evaluation output is always labelled `simulation`.
 - The signal library is data: `backend/ew_core/data/default_library.json`, loaded and
   validated by `library.py`. Add or change entries there, not in Python. Entries are notional
   and unclassified. Do not add real system parameters. Format: `backend/library/README.md`.
