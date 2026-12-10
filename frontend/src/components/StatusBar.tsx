@@ -1,5 +1,5 @@
 import type { ConnectionState } from "../lib/stream";
-import { formatBearing, formatFreq, formatUtc } from "../lib/format";
+import { formatBearing, formatClock, formatFreq, formatUtc } from "../lib/format";
 import type { EngineState, RecordingStatus, ScenarioInfo } from "../lib/types";
 import { frameRate, highestThreat } from "../state/store";
 
@@ -56,6 +56,14 @@ export function StatusBar({
       >
         <span className="dot" />
         {connection === "open" ? `${SOURCE_LABEL[source]} ${rate.toFixed(1)} Hz` : connection.toUpperCase()}
+      </div>
+      <div className="status-item" title="Sensor node identity and timestamp source">
+        <label>Node</label>
+        <span className="mono">
+          {engine
+            ? `${engine.node.node_id} · ${formatClock(engine.node.clock_source, engine.node.clock_uncertainty_s)}`
+            : "—"}
+        </span>
       </div>
       <div className="status-item">
         <label>UTC</label>

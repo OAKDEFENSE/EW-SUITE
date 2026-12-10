@@ -9,12 +9,14 @@ from collections import deque
 import numpy as np
 
 from .detector import detect, fuse_descriptors
+from .eventlog import EventLog
 from .library import DEFAULT_LIBRARY
 from .links import LinkBudget
 from .models import (
     Alert,
     AlertKind,
     BlueNetwork,
+    ClockSource,
     CoverageGrid,
     CoverageRequest,
     EmitterTrack,
@@ -22,6 +24,7 @@ from .models import (
     GridBounds,
     LinkState,
     LinkStatus,
+    NodeInfo,
     Position,
     ReceiverConfig,
     RelayGrid,
@@ -55,15 +58,21 @@ class Engine:
         seed: int | None = None,
         start_time: float | None = None,
         terrain: Terrain | str | None = None,
+        node_id: str = "node-1",
+        event_log: str | None = None,
     ) -> None:
         self.library = library or DEFAULT_LIBRARY
+        # The simulated receiver runs on a simulation clock; a real front end would report
+        # its own clock source (system, GNSS or PTP) and uncertainty here.
+        self.node = NodeInfo(node_id=node_id, clock_source=ClockSource.SIMULATION)
+        self.event_log: EventLog | None = EventLog(event_log, self.node) if event_log else None
         self.receiver = ReceiverConfig()
         self.scenarios = build_scenarios()
         self.terrain: Terrain = (
             terrain if not isinstance(terrain, str | None) else load_terrain(terrain)
         )
         self.propagation = PropagationModel(self.terrain)
-        self.tracker = Tracker(self.library, propagation=self.propagation)
+        self.tracker = Tracker(self.library, propagation=self.propagation, node_id=node_id)
         self.link_budget = LinkBudget(self.propagation)
         self.links: list[LinkStatus] = []
         self._link_states: dict[str, LinkState] = {}
@@ -328,6 +337,7 @@ class Engine:
         return EngineState(
             time=self.time,
             scenario=self.scenario_name,
+            node=self.node,
             receiver=self.receiver,
             ownship=self.env.ownship(),
             spectrum=self.spectrum,
@@ -350,9 +360,17 @@ class Engine:
             kind=kind,
             track_id=track_id,
             message=message,
+            node_id=self.node.node_id,
         )
         self.alerts.append(alert)
+        if self.event_log is not None:
+            track = self.tracker.get(track_id) if track_id is not None else None
+            self.event_log.alert(alert, track)
         return alert
+
+    def close(self) -> None:
+        if self.event_log is not None:
+            self.event_log.close()
 
     def _alert_for(self, ev: TrackEvent) -> Alert | None:
         t = ev.track

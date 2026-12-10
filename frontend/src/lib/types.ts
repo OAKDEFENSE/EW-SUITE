@@ -22,6 +22,14 @@ export interface PulseParams {
   pw_us: number;
 }
 
+export type ClockSource = "simulation" | "system" | "gnss" | "ptp";
+
+export interface NodeInfo {
+  node_id: string;
+  clock_source: ClockSource;
+  clock_uncertainty_s: number | null;
+}
+
 export interface Position {
   lat: number;
   lon: number;
@@ -64,6 +72,7 @@ export interface EmitterTrack {
   peak_power_dbm: number | null;
   est_eirp_dbm: number | null;
   los: boolean | null;
+  node_ids: string[];
 }
 
 export interface Alert {
@@ -73,6 +82,7 @@ export interface Alert {
   kind: AlertKind;
   track_id: string | null;
   message: string;
+  node_id: string | null;
 }
 
 export interface SpectrumFrame {
@@ -223,6 +233,7 @@ export interface RecordingInfo {
 export interface EngineState {
   time: number;
   scenario: string;
+  node: NodeInfo;
   receiver: ReceiverConfig;
   ownship: Ownship;
   spectrum: SpectrumFrame;

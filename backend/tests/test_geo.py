@@ -71,3 +71,49 @@ def test_triangulate_refuses_near_radial_geometry():
     """Flying straight at the emitter leaves range unobservable: no fix rather than a bad one."""
     obs, _ = _noisy_run(20.0)
     assert geo.triangulate(obs[::4]) is None
+
+
+def _fixed_nodes():
+    # Four fixed nodes on a ~3 km square around a site, as in a counter-UAS sandbox layout.
+    return [(55.500, -1.000), (55.500, -0.953), (55.527, -0.953), (55.527, -1.000)]
+
+
+def test_triangulate_four_fixed_nodes_in_any_order():
+    """Simultaneous bearings from fixed nodes have no time order; the observability check
+    must not depend on the order the nodes are listed in."""
+    import itertools
+
+    target = (55.520, -0.970)
+    nodes = _fixed_nodes()
+    for perm in itertools.permutations(nodes):
+        obs = [(la, lo, geo.bearing_deg(la, lo, *target)) for la, lo in perm]
+        result = geo.triangulate(obs, time_ordered=False)
+        assert result is not None
+        lat, lon, err = result
+        assert geo.distance_m(lat, lon, *target) < 50
+        assert err >= 100
+
+
+def test_triangulate_fixed_nodes_noisy_bearings_radius_covers_truth():
+    import numpy as np
+
+    rng = np.random.default_rng(11)
+    target = (55.540, -0.990)  # outside the node square, ~2-4 km away
+    covered = 0
+    for _ in range(50):
+        obs = [
+            (la, lo, geo.bearing_deg(la, lo, *target) + rng.normal(0, 2.0))
+            for la, lo in _fixed_nodes()
+        ]
+        result = geo.triangulate(obs, time_ordered=False)
+        assert result is not None
+        lat, lon, err = result
+        if geo.distance_m(lat, lon, *target) <= err:
+            covered += 1
+    # The radius is 2 * sqrt(trace(cov)); over many seeds it covers the truth ~85-90% of runs.
+    assert covered >= 40
+
+
+def test_triangulate_fixed_nodes_rejects_collinear_bearings():
+    obs = [(la, lo, 45.0 + 0.5 * i) for i, (la, lo) in enumerate(_fixed_nodes())]
+    assert geo.triangulate(obs, time_ordered=False) is None

@@ -34,6 +34,7 @@ from .models import (
     EngineState,
     GridBounds,
     LinkStatus,
+    NodeInfo,
     ReceiverConfig,
     RecordingInfo,
     RecordingStatus,
@@ -173,6 +174,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         seed=int(seed_env) if seed_env else None,
         terrain=os.environ.get("EW_TERRAIN", "synthetic"),
         library=library,
+        node_id=os.environ.get("EW_NODE_ID", "node-1"),
+        event_log=os.environ.get("EW_EVENT_LOG") or None,
     )
     if library_path:
         log.info("signal library loaded from %s (%d entries)", library_path, len(library or []))
@@ -190,6 +193,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         rec: Recorder | None = app.state.recorder
         if rec is not None:
             rec.close()
+        app.state.engine.close()
 
 
 def create_app() -> FastAPI:
@@ -234,6 +238,10 @@ def create_app() -> FastAPI:
         return Health(
             status="ok", version=__version__, scenario=engine().scenario_name, tick_hz=TICK_HZ
         )
+
+    @app.get("/api/node", response_model=NodeInfo)
+    def node() -> NodeInfo:
+        return engine().node
 
     @app.get("/api/state", response_model=EngineState)
     def state() -> EngineState:

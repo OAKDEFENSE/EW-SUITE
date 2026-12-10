@@ -1,7 +1,22 @@
 import { describe, expect, it } from "vitest";
-import { formatAge, formatBearing, formatBytes, formatClock, formatFreq, formatLatLon, formatUtc } from "./format";
+import {
+  formatAge,
+  formatBearing,
+  formatBytes,
+  formatClock,
+  formatDuration,
+  formatFreq,
+  formatLatLon,
+  formatUtc,
+} from "./format";
 
 describe("format", () => {
+  it("labels node clocks with their uncertainty", () => {
+    expect(formatClock("simulation", null)).toBe("SIM");
+    expect(formatClock("ptp", 2e-6)).toBe("PTP ±2 µs");
+    expect(formatClock("gnss", 0.02)).toBe("GNSS ±20 ms");
+    expect(formatClock("system", 1.5)).toBe("SYSTEM ±1.5 s");
+  });
   it("formats frequencies by magnitude", () => {
     expect(formatFreq(9.02e9)).toBe("9.020 GHz");
     expect(formatFreq(156.8e6)).toBe("156.80 MHz");
@@ -24,9 +39,9 @@ describe("format", () => {
     expect(formatLatLon(55.5, -1.25)).toBe("55.5000°N 1.2500°W");
   });
   it("formats replay clocks and sizes", () => {
-    expect(formatClock(0)).toBe("0:00");
-    expect(formatClock(75.9)).toBe("1:15");
-    expect(formatClock(3725)).toBe("1:02:05");
+    expect(formatDuration(0)).toBe("0:00");
+    expect(formatDuration(75.9)).toBe("1:15");
+    expect(formatDuration(3725)).toBe("1:02:05");
     expect(formatBytes(512)).toBe("512 B");
     expect(formatBytes(305197)).toBe("305 kB");
     expect(formatBytes(2269615)).toBe("2.3 MB");

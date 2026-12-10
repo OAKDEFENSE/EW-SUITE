@@ -86,6 +86,8 @@ def triangulate(
     observations: Sequence[tuple[float, float, float]],
     min_spread_deg: float = 3.0,
     max_range_m: float = 400_000.0,
+    *,
+    time_ordered: bool = True,
 ) -> tuple[float, float, float] | None:
     """Bearings-only position estimate from a set of observer positions and bearings.
 
@@ -99,6 +101,11 @@ def triangulate(
     Returns ``(lat, lon, error_radius_m)`` or ``None`` when the geometry is too weak
     (fewer than two bearings, insufficient angular spread, a solution behind the observers
     or beyond ``max_range_m``, or an unusable uncertainty).
+
+    ``time_ordered`` (default) treats the observations as one platform's bearings in time
+    order and measures observability as the drift of a linear fit. Set it to ``False`` for
+    simultaneous bearings from several fixed sensor nodes, whose order means nothing: the
+    spread is then the widest angular separation between any two bearings.
     """
     if len(observations) < 2:
         return None
@@ -108,7 +115,9 @@ def triangulate(
     # (time-ordered) bearings is robust to per-sample noise, unlike a raw min/max spread,
     # and is what catches a platform flying straight at the emitter.
     unwrapped = np.degrees(np.unwrap(np.radians(np.array(bearings, dtype=float))))
-    if len(unwrapped) > 2:
+    if not time_ordered:
+        spread = max(angular_diff_deg(a, b) for i, a in enumerate(bearings) for b in bearings[i:])
+    elif len(unwrapped) > 2:
         slope = np.polyfit(np.arange(len(unwrapped)), unwrapped, 1)[0]
         spread = abs(float(slope) * (len(unwrapped) - 1))
     else:
@@ -170,8 +179,10 @@ def triangulate(
         return None
 
     # Uncertainty from the Jacobian at the solution, with the bearing noise estimated from
-    # the residuals (floored so a perfectly consistent set still gets a finite radius).
-    rms = float(np.sqrt((res @ res) / n))
+    # the residuals (floored so a perfectly consistent set still gets a finite radius). Divide
+    # by the degrees of freedom, not n: two position parameters were fitted, and with only a
+    # handful of fixed nodes dividing by n understates the noise and the radius.
+    rms = float(np.sqrt((res @ res) / max(n - 2, 1)))
     sigma = max(rms, math.radians(0.5))
     rng2 = np.maximum(rng * rng, 1.0)
     jac = np.column_stack(((y - py) / rng2, -(x - px) / rng2))

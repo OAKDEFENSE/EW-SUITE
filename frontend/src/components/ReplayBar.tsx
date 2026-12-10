@@ -1,4 +1,4 @@
-import { formatClock, formatUtcDateTime } from "../lib/format";
+import { formatDuration, formatUtcDateTime } from "../lib/format";
 import type { ReplayStatus } from "../lib/types";
 
 interface Props {
@@ -40,7 +40,7 @@ export function ReplayBar({ replay, onControl, onStop }: Props) {
         aria-label="Replay position"
       />
       <span className="mono replay-clock">
-        {formatClock(replay.position_s)} / {formatClock(replay.duration_s)}
+        {formatDuration(replay.position_s)} / {formatDuration(replay.duration_s)}
       </span>
       <select value={replay.speed} onChange={(e) => onControl({ speed: Number(e.target.value) })} aria-label="Replay speed">
         {SPEEDS.map((s) => (

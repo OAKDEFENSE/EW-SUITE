@@ -16,11 +16,19 @@ def test_health(client):
     assert r.json()["status"] == "ok"
 
 
+def test_node_identity(client):
+    r = client.get("/api/node")
+    assert r.status_code == 200
+    body = r.json()
+    assert body["node_id"] == "node-1"
+    assert body["clock_source"] == "simulation"
+
+
 def test_state_shape(client):
     r = client.get("/api/state")
     assert r.status_code == 200
     body = r.json()
-    for key in ("time", "scenario", "receiver", "ownship", "spectrum", "tracks", "alerts"):
+    for key in ("time", "scenario", "node", "receiver", "ownship", "spectrum", "tracks", "alerts"):
         assert key in body
 
 

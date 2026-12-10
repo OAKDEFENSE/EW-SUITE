@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../lib/api";
-import { formatBytes, formatClock, formatUtcDateTime } from "../lib/format";
+import { formatBytes, formatDuration, formatUtcDateTime } from "../lib/format";
 import type { RecordingInfo } from "../lib/types";
 
 interface Props {
@@ -74,7 +74,7 @@ export function RecordingsPanel({ onClose, onReplay, replayActive, recordingActi
                   <td className="dim">{r.source}</td>
                   <td className="mono">{formatUtcDateTime(r.created)}</td>
                   <td className="mono">
-                    {formatClock(r.duration_s)}
+                    {formatDuration(r.duration_s)}
                     {!r.complete && <span className="warn"> (cut off)</span>}
                   </td>
                   <td className="mono">{r.frames}</td>
