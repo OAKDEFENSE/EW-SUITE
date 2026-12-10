@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatAge, formatBearing, formatFreq, formatLatLon, formatUtc } from "./format";
+import { formatAge, formatBearing, formatBytes, formatClock, formatFreq, formatLatLon, formatUtc } from "./format";
 
 describe("format", () => {
   it("formats frequencies by magnitude", () => {
@@ -22,5 +22,13 @@ describe("format", () => {
   });
   it("formats lat/lon with hemispheres", () => {
     expect(formatLatLon(55.5, -1.25)).toBe("55.5000°N 1.2500°W");
+  });
+  it("formats replay clocks and sizes", () => {
+    expect(formatClock(0)).toBe("0:00");
+    expect(formatClock(75.9)).toBe("1:15");
+    expect(formatClock(3725)).toBe("1:02:05");
+    expect(formatBytes(512)).toBe("512 B");
+    expect(formatBytes(305197)).toBe("305 kB");
+    expect(formatBytes(2269615)).toBe("2.3 MB");
   });
 });

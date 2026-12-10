@@ -4,6 +4,9 @@ services:
     environment:
       EW_SCENARIO: littoral_patrol
       EW_TICK_HZ: "5"
+      EW_RECORDINGS_DIR: /data/recordings
+    volumes:
+      - recordings:/data/recordings
     ports:
       - "8000:8000"
   frontend:
@@ -12,3 +15,5 @@ services:
       - backend
     ports:
       - "8080:80"
+volumes:
+  recordings:

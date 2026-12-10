@@ -1,6 +1,6 @@
 import type { ConnectionState } from "../lib/stream";
 import { formatBearing, formatFreq, formatUtc } from "../lib/format";
-import type { EngineState, ScenarioInfo } from "../lib/types";
+import type { EngineState, RecordingStatus, ScenarioInfo } from "../lib/types";
 import { frameRate, highestThreat } from "../state/store";
 
 interface Props {
@@ -11,7 +11,12 @@ interface Props {
   onLoadScenario: (name: string) => void;
   libraryCount: number;
   onOpenLibrary: () => void;
+  recording: RecordingStatus | null;
+  onToggleRecording: () => void;
+  onOpenRecordings: () => void;
 }
+
+const SOURCE_LABEL = { simulation: "SIM", live: "LIVE", replay: "REPLAY" } as const;
 
 export function StatusBar({
   connection,
@@ -21,12 +26,17 @@ export function StatusBar({
   onLoadScenario,
   libraryCount,
   onOpenLibrary,
+  recording,
+  onToggleRecording,
+  onOpenRecordings,
 }: Props) {
   const tracks = engine?.tracks ?? [];
   const confirmed = tracks.filter((t) => t.status === "confirmed").length;
   const tentative = tracks.filter((t) => t.status === "tentative").length;
   const threat = highestThreat(tracks);
   const rate = frameRate(frameTimes);
+  const source = engine?.source ?? "simulation";
+  const replaying = source === "replay";
 
   return (
     <header className="statusbar">
@@ -34,9 +44,18 @@ export function StatusBar({
         <span className="brand-mark">EW</span>
         <span className="brand-name">Console</span>
       </div>
-      <div className={`conn conn-${connection}`} title="Data link to EW core">
+      <div
+        className={`conn conn-${connection} source-${source}`}
+        title={
+          source === "replay"
+            ? "Showing a recording, not live data"
+            : source === "simulation"
+              ? "Data from the built-in RF simulation, not a receiver"
+              : "Data from a live receiver"
+        }
+      >
         <span className="dot" />
-        {connection === "open" ? `LIVE ${rate.toFixed(1)} Hz` : connection.toUpperCase()}
+        {connection === "open" ? `${SOURCE_LABEL[source]} ${rate.toFixed(1)} Hz` : connection.toUpperCase()}
       </div>
       <div className="status-item">
         <label>UTC</label>
@@ -65,6 +84,29 @@ export function StatusBar({
       <div className={`status-item threat-pill threat-${threat}`}>
         <label>Threat</label>
         <span>{threat.toUpperCase()}</span>
+      </div>
+      <div className="status-item recording">
+        <label>Record</label>
+        <span className="rec-controls">
+          <button
+            type="button"
+            className={`rec-button${recording?.recording ? " active" : ""}`}
+            onClick={onToggleRecording}
+            disabled={replaying}
+            title={
+              replaying
+                ? "Recording is unavailable during replay"
+                : recording?.recording
+                  ? `Stop recording ${recording.name ?? ""}`
+                  : "Record the stream to a file on the server"
+            }
+          >
+            {recording?.recording ? `■ ${recording.frames}` : "● REC"}
+          </button>
+          <button type="button" className="link mono" onClick={onOpenRecordings} title="List and replay recordings">
+            files ▸
+          </button>
+        </span>
       </div>
       <div className="status-item library">
         <label>Library</label>

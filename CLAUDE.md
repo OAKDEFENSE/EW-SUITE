@@ -22,6 +22,9 @@ pipeline (simulated receiver → detector → tracker/geolocation/classifier →
 - Blue-force link budgets live in `links.py`; interference comes only from geolocated
   tracks with an EIRP estimate (never from simulation truth), so the console reflects what
   the ESM picture actually knows.
+- Every state frame carries `source` (`simulation` | `live` | `replay`). Recording and
+  replay live in `recorder.py`; replayed frames are relabelled `replay` and the console
+  shows a banner. Never emit recorded, generated or simulated data labelled `live`.
 - The signal library is data: `backend/ew_core/data/default_library.json`, loaded and
   validated by `library.py`. Add or change entries there, not in Python. Entries are notional
   and unclassified. Do not add real system parameters. Format: `backend/library/README.md`.

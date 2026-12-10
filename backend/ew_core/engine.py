@@ -72,6 +72,7 @@ class Engine:
         self._seed = seed
         self.time = start_time if start_time is not None else time.time()
         self.scenario_name = scenario
+        self.source = "simulation"  # the only receiver adapter today is the simulation
         self.env = RfEnvironment(self.scenarios[scenario], seed=seed, terrain=self.terrain)
         self.blue: BlueNetwork = self.env.scenario.blue_network.model_copy(deep=True)
         self.spectrum: SpectrumFrame = SpectrumFrame(
@@ -334,6 +335,7 @@ class Engine:
             alerts=list(self.alerts),
             blue=self.blue,
             links=self.links,
+            source=self.source,
         )
 
     # ------------------------------------------------------------- alerts

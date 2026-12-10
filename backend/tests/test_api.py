@@ -174,3 +174,78 @@ def test_library_env_file_loads_at_startup(tmp_path, monkeypatch):
     monkeypatch.setenv("EW_LIBRARY", str(path))
     with TestClient(create_app()) as c:
         assert [e["id"] for e in c.get("/api/library").json()] == ["ONLY"]
+
+
+@pytest.fixture
+def rec_client(tmp_path, monkeypatch):
+    monkeypatch.setenv("EW_RECORDINGS_DIR", str(tmp_path))
+    monkeypatch.setenv("EW_SEED", "7")
+    with TestClient(create_app()) as c:
+        yield c
+
+
+def test_state_is_labelled_simulation(client):
+    body = client.get("/api/state").json()
+    assert body["source"] == "simulation" and body["replay"] is None
+
+
+def test_record_then_replay(rec_client, tmp_path):
+    c = rec_client
+    assert c.get("/api/recording").json() == {
+        "recording": False,
+        "name": None,
+        "frames": 0,
+        "bytes": 0,
+        "started": None,
+    }
+    assert c.get("/api/recordings").json() == []
+    r = c.post("/api/recording/start", json={"name": "demo"})
+    assert r.status_code == 200 and r.json()["recording"] is True
+    assert r.json()["name"] == "demo.jsonl.gz"
+    assert c.post("/api/recording/start").status_code == 409
+    assert c.post("/api/replay/start", json={"name": "demo"}).status_code == 409
+    # Let the server loop write a few frames.
+    with c.websocket_connect("/ws/stream") as ws:
+        ws.receive_json()
+        for _ in range(4):
+            frame = ws.receive_json()
+            assert frame["data"]["source"] == "simulation"
+    r = c.post("/api/recording/stop")
+    assert r.status_code == 200
+    info = r.json()
+    assert info["name"] == "demo.jsonl.gz" and info["frames"] >= 3 and info["complete"]
+    assert c.post("/api/recording/stop").status_code == 409
+    assert [i["name"] for i in c.get("/api/recordings").json()] == ["demo.jsonl.gz"]
+
+    assert c.get("/api/replay").json() is None
+    assert c.post("/api/replay/start", json={"name": "nope"}).status_code == 404
+    assert c.post("/api/replay/start", json={"name": "../etc"}).status_code == 422
+    r = c.post("/api/replay/start", json={"name": "demo", "speed": 2.0})
+    assert r.status_code == 200
+    st = r.json()
+    assert st["name"] == "demo.jsonl.gz" and st["speed"] == 2.0 and st["playing"]
+    assert st["recorded_source"] == "simulation" and st["frames"] == info["frames"]
+
+    # Everything the console sees in replay is labelled and the live picture is frozen.
+    body = c.get("/api/state").json()
+    assert body["source"] == "replay" and body["replay"]["name"] == "demo.jsonl.gz"
+    with c.websocket_connect("/ws/stream") as ws:
+        ws.receive_json()
+        first = ws.receive_json()
+        assert first["data"]["source"] == "replay"
+        nxt = ws.receive_json()
+        assert nxt["data"]["source"] == "replay"
+    assert c.put("/api/receiver", json={"start_hz": 1e9}).status_code == 409
+    assert c.post("/api/scenarios/quiet_range/load").status_code == 409
+    assert c.post("/api/recording/start").status_code == 409
+
+    r = c.post("/api/replay/control", json={"playing": False, "seek_s": 0.0, "speed": 1.0})
+    assert r.status_code == 200
+    assert r.json()["playing"] is False and r.json()["position_s"] == 0.0
+    assert c.post("/api/replay/control", json={"speed": 0}).status_code == 422
+
+    r = c.post("/api/replay/stop")
+    assert r.status_code == 200 and r.json()["source"] == "simulation"
+    assert c.post("/api/replay/stop").status_code == 409
+    assert c.get("/api/state").json()["source"] == "simulation"
+    assert c.post("/api/replay/control", json={"playing": True}).status_code == 409

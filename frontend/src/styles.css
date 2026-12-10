@@ -57,6 +57,27 @@ input { font-family: var(--mono); }
 .conn-open .dot { background: var(--low); box-shadow: 0 0 6px var(--low); }
 .conn-connecting .dot { background: var(--medium); }
 .conn-closed .dot { background: var(--high); }
+.conn-open.source-simulation .dot { background: var(--accent); box-shadow: 0 0 6px var(--accent); }
+.conn-open.source-replay { border-color: var(--medium); color: var(--medium); }
+.conn-open.source-replay .dot { background: var(--medium); box-shadow: none; }
+
+/* Replay banner and recording controls */
+.replay-bar {
+  display: flex; align-items: center; gap: 10px; padding: 5px 14px;
+  background: #3a2d0a; color: #ffd27a; border-bottom: 2px solid var(--medium); font-size: 12px;
+}
+.replay-tag { font-weight: 800; letter-spacing: 0.14em; padding: 1px 8px; background: var(--medium); color: #111; border-radius: 3px; }
+.replay-meta { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.replay-bar input[type="range"] { flex: 0 1 320px; min-width: 120px; accent-color: var(--medium); }
+.replay-clock { min-width: 96px; text-align: right; }
+.replay-bar button, .replay-bar select { color: #ffd27a; border-color: #7a5a14; background: #2a2008; }
+.replay-bar button.replay-exit { font-weight: 600; }
+.rec-controls { display: flex; align-items: center; gap: 8px; }
+.rec-button { font-family: var(--mono); font-size: 11px; padding: 1px 7px; color: var(--high); }
+.rec-button.active { border-color: var(--high); animation: pulse 1s ease-in-out infinite alternate; }
+.rec-button:disabled { color: var(--dim); cursor: default; }
+.status-item.recording .link { color: var(--accent); }
+.modal-narrow { width: min(980px, 100%); }
 .threat-pill span { font-weight: 700; letter-spacing: 0.06em; }
 .threat-pill.threat-none span { color: var(--none); }
 .threat-pill.threat-low span { color: var(--low); }

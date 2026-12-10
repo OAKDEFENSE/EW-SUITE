@@ -185,6 +185,41 @@ export interface RelayGrid {
   direct_margin_db: number;
 }
 
+/** Where a frame came from. Every frame is labelled so replay is never mistaken for live. */
+export type DataSource = "simulation" | "live" | "replay";
+
+export interface ReplayStatus {
+  name: string;
+  recorded_source: DataSource;
+  recorded_at: number;
+  scenario: string;
+  position_s: number;
+  duration_s: number;
+  speed: number;
+  playing: boolean;
+  frame: number;
+  frames: number;
+}
+
+export interface RecordingStatus {
+  recording: boolean;
+  name: string | null;
+  frames: number;
+  bytes: number;
+  started: number | null;
+}
+
+export interface RecordingInfo {
+  name: string;
+  scenario: string;
+  source: DataSource;
+  created: number;
+  frames: number;
+  duration_s: number;
+  bytes: number;
+  complete: boolean;
+}
+
 export interface EngineState {
   time: number;
   scenario: string;
@@ -195,6 +230,8 @@ export interface EngineState {
   alerts: Alert[];
   blue: BlueNetwork;
   links: LinkStatus[];
+  source: DataSource;
+  replay: ReplayStatus | null;
 }
 
 export interface TerrainInfo {

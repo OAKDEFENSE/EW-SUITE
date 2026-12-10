@@ -57,3 +57,26 @@ export function formatDistance(m: number): string {
   if (m >= 1000) return `${(m / 1000).toFixed(1)} km`;
   return `${m.toFixed(0)} m`;
 }
+
+/** mm:ss or h:mm:ss for a replay clock. */
+export function formatClock(seconds: number): string {
+  const s = Math.max(0, Math.floor(seconds));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const sec = s % 60;
+  const ms = `${m.toString().padStart(h ? 2 : 1, "0")}:${sec.toString().padStart(2, "0")}`;
+  return h ? `${h}:${ms}` : ms;
+}
+
+export function formatBytes(n: number): string {
+  if (n >= 1e9) return `${(n / 1e9).toFixed(2)} GB`;
+  if (n >= 1e6) return `${(n / 1e6).toFixed(1)} MB`;
+  if (n >= 1e3) return `${(n / 1e3).toFixed(0)} kB`;
+  return `${n} B`;
+}
+
+export function formatUtcDateTime(epochSeconds: number): string {
+  const d = new Date(epochSeconds * 1000);
+  const date = d.toISOString().slice(0, 10);
+  return `${date} ${formatUtc(epochSeconds)}`;
+}

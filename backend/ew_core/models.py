@@ -306,6 +306,46 @@ class RelayGrid(BaseModel):
     direct_margin_db: float
 
 
+# ------------------------------------------------------------ provenance / replay
+
+DataSource = Literal["simulation", "live", "replay"]
+"""Where a state frame came from. Every frame the service emits carries one so that the
+console can label it: ``simulation`` for the built-in RF environment, ``live`` for a hardware
+receiver adapter, ``replay`` for frames read back from a recording."""
+
+
+class ReplayStatus(BaseModel):
+    name: str = Field(description="Recording file name")
+    recorded_source: DataSource
+    recorded_at: float = Field(description="Epoch seconds when the recording started")
+    scenario: str
+    position_s: float
+    duration_s: float
+    speed: float
+    playing: bool
+    frame: int
+    frames: int
+
+
+class RecordingStatus(BaseModel):
+    recording: bool
+    name: str | None = None
+    frames: int = 0
+    bytes: int = 0
+    started: float | None = None
+
+
+class RecordingInfo(BaseModel):
+    name: str
+    scenario: str
+    source: DataSource
+    created: float
+    frames: int
+    duration_s: float
+    bytes: int
+    complete: bool = Field(description="False if the recording has no end marker")
+
+
 class EngineState(BaseModel):
     time: float
     scenario: str
@@ -316,6 +356,8 @@ class EngineState(BaseModel):
     alerts: list[Alert]
     blue: BlueNetwork
     links: list[LinkStatus]
+    source: DataSource = "simulation"
+    replay: ReplayStatus | None = None
 
 
 class TerrainInfo(BaseModel):

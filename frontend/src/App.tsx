@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "r
 import { AlertFeed } from "./components/AlertFeed";
 import { LibraryPanel } from "./components/LibraryPanel";
 import { LinksPanel } from "./components/LinksPanel";
+import { RecordingsPanel } from "./components/RecordingsPanel";
+import { ReplayBar } from "./components/ReplayBar";
 import { SpectrumPanel } from "./components/SpectrumPanel";
 import { StatusBar } from "./components/StatusBar";
 import { TacticalMap, type RxAltitudeOption } from "./components/TacticalMap";
@@ -10,7 +12,14 @@ import { TrackDetail } from "./components/TrackDetail";
 import { TrackTable } from "./components/TrackTable";
 import { api } from "./lib/api";
 import { StreamClient, streamUrl } from "./lib/stream";
-import type { CoverageGrid, ReceiverConfig, RelayGrid, ScenarioInfo, SignalLibraryEntry } from "./lib/types";
+import type {
+  CoverageGrid,
+  ReceiverConfig,
+  RecordingStatus,
+  RelayGrid,
+  ScenarioInfo,
+  SignalLibraryEntry,
+} from "./lib/types";
 import { initialState, reducer } from "./state/store";
 
 export function App() {
@@ -26,6 +35,8 @@ export function App() {
   const [relay, setRelay] = useState<RelayGrid | null>(null);
   const [relayBusy, setRelayBusy] = useState(false);
   const [showLibrary, setShowLibrary] = useState(false);
+  const [showRecordings, setShowRecordings] = useState(false);
+  const [recording, setRecording] = useState<RecordingStatus | null>(null);
   const clientRef = useRef<StreamClient | null>(null);
 
   useEffect(() => {
@@ -61,6 +72,66 @@ export function App() {
   const retune = useCallback(async (update: Partial<ReceiverConfig>) => {
     try {
       await api.setReceiver(update);
+      setError(null);
+    } catch (e) {
+      setError(String(e));
+    }
+  }, []);
+
+  // Recording status: polled while recording so the frame count ticks up.
+  useEffect(() => {
+    let cancelled = false;
+    const poll = () =>
+      api
+        .recording()
+        .then((r) => !cancelled && setRecording(r))
+        .catch(() => undefined);
+    poll();
+    const timer = window.setInterval(poll, recording?.recording ? 1000 : 10_000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [recording?.recording]);
+
+  const toggleRecording = useCallback(async () => {
+    try {
+      if (recording?.recording) {
+        await api.stopRecording();
+        setRecording({ recording: false, name: null, frames: 0, bytes: 0, started: null });
+      } else {
+        setRecording(await api.startRecording());
+      }
+      setError(null);
+    } catch (e) {
+      setError(String(e));
+    }
+  }, [recording?.recording]);
+
+  const startReplay = useCallback(async (name: string) => {
+    try {
+      await api.startReplay(name);
+      setShowRecordings(false);
+      dispatch({ type: "select", trackId: null });
+      setError(null);
+    } catch (e) {
+      setError(String(e));
+    }
+  }, []);
+
+  const controlReplay = useCallback(async (ctl: { playing?: boolean; speed?: number; seek_s?: number }) => {
+    try {
+      await api.controlReplay(ctl);
+      setError(null);
+    } catch (e) {
+      setError(String(e));
+    }
+  }, []);
+
+  const stopReplay = useCallback(async () => {
+    try {
+      await api.stopReplay();
+      dispatch({ type: "select", trackId: null });
       setError(null);
     } catch (e) {
       setError(String(e));
@@ -159,7 +230,19 @@ export function App() {
         onLoadScenario={loadScenario}
         libraryCount={library.length}
         onOpenLibrary={() => setShowLibrary(true)}
+        recording={recording}
+        onToggleRecording={() => void toggleRecording()}
+        onOpenRecordings={() => setShowRecordings(true)}
       />
+      {engine?.replay && <ReplayBar replay={engine.replay} onControl={(c) => void controlReplay(c)} onStop={() => void stopReplay()} />}
+      {showRecordings && (
+        <RecordingsPanel
+          onClose={() => setShowRecordings(false)}
+          onReplay={startReplay}
+          replayActive={!!engine?.replay}
+          recordingActive={!!recording?.recording}
+        />
+      )}
       {showLibrary && (
         <LibraryPanel library={library} onClose={() => setShowLibrary(false)} onChanged={reloadLibrary} />
       )}

@@ -33,6 +33,8 @@ function engine(tracks: EmitterTrack[]): EngineState {
     alerts: [],
     blue: { nodes: [], links: [] },
     links: [],
+    source: "simulation",
+    replay: null,
   };
 }
 

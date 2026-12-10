@@ -4,7 +4,10 @@ import type {
   EngineState,
   GridBounds,
   ReceiverConfig,
+  RecordingInfo,
+  RecordingStatus,
   RelayGrid,
+  ReplayStatus,
   ScenarioInfo,
   SignalLibraryEntry,
   TerrainGrid,
@@ -45,6 +48,20 @@ export const api = {
   setReceiver: (update: Partial<ReceiverConfig>) =>
     request<ReceiverConfig>("/api/receiver", { method: "PUT", body: JSON.stringify(update) }),
   terrain: () => request<TerrainInfo>("/api/terrain"),
+  recording: () => request<RecordingStatus>("/api/recording"),
+  startRecording: (name?: string) =>
+    request<RecordingStatus>("/api/recording/start", {
+      method: "POST",
+      body: JSON.stringify(name ? { name } : {}),
+    }),
+  stopRecording: () => request<RecordingInfo>("/api/recording/stop", { method: "POST" }),
+  recordings: () => request<RecordingInfo[]>("/api/recordings"),
+  replay: () => request<ReplayStatus | null>("/api/replay"),
+  startReplay: (name: string, speed = 1) =>
+    request<ReplayStatus>("/api/replay/start", { method: "POST", body: JSON.stringify({ name, speed }) }),
+  controlReplay: (ctl: { playing?: boolean; speed?: number; seek_s?: number }) =>
+    request<ReplayStatus>("/api/replay/control", { method: "POST", body: JSON.stringify(ctl) }),
+  stopReplay: () => request<EngineState>("/api/replay/stop", { method: "POST" }),
   relayGrid: (linkId: string, opts: { relayAltM?: number; n?: number; radiusKm?: number } = {}) => {
     const q = new URLSearchParams();
     if (opts.relayAltM !== undefined) q.set("relay_alt_m", String(opts.relayAltM));

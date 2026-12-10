@@ -14,6 +14,9 @@ frontend/dist/
 *.tsbuildinfo
 .vite/
 
+# Stream recordings
+backend/recordings/
+
 # Env / IDE / OS
 .env
 .env.*

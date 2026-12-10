@@ -82,6 +82,11 @@ docker compose up --build       # console on http://localhost:8080
   also raise a banner.
 - **Scenarios**: `littoral_patrol` (default, includes a fire control lock) and
   `quiet_range` (training). Switch from the status bar.
+- **Recording and replay**: press ● REC to write the stream to a JSON Lines file on the
+  server (gzip by default); open *files ▸* to list recordings and replay one with pause,
+  seek and 0.5–8× speed. Every frame carries a `source` label (`simulation`, `live` or
+  `replay`) and the console shows a fixed REPLAY banner while replaying, so recorded data
+  is never shown as live. `python -m ew_core.record` writes a recording headlessly.
 
 ## Repository layout
 
@@ -123,6 +128,9 @@ docker compose up --build       # console on http://localhost:8080
 | GET / PUT | `/api/blue` | Blue-force network (nodes and links); PUT replaces it |
 | GET | `/api/links` | Current link budgets and states |
 | GET | `/api/links/{id}/relay-grid` | Two-hop margin raster for candidate relay sites |
+| GET | `/api/recording`, POST `/api/recording/start`, `/api/recording/stop` | Recorder status and control |
+| GET | `/api/recordings` | Recordings on the server with scenario, length, frame count |
+| GET | `/api/replay`, POST `/api/replay/start`, `/api/replay/control`, `/api/replay/stop` | Replay a recording (`playing`, `speed`, `seek_s`); live writes return 409 while replaying |
 | WS | `/ws/stream` | `state` message every tick (5 Hz default) with `new_alerts` |
 
 ## Development
@@ -143,6 +151,7 @@ CI runs the same on every push and pull request (`.github/workflows/ci.yml`).
 | `EW_SEED` | unset | Fix the simulation RNG seed |
 | `EW_LIBRARY` | shipped set | Path to a JSON signal library to load at startup |
 | `EW_TERRAIN` | `synthetic` | `flat`, `synthetic`, or `hgt:/path/to/tiles` for real elevation data |
+| `EW_RECORDINGS_DIR` | `recordings` | Where recordings are written and listed from |
 | `EW_PORT` | `8000` | Backend port |
 | `EW_CORS_ORIGINS` | `*` | Comma-separated allowed origins |
 | `VITE_TILE_URL` | OpenStreetMap | Map tile template; point at a local server for offline use |
@@ -163,5 +172,6 @@ backend with `EW_TERRAIN=hgt:/path/to/tiles`. Missing tiles read as sea level.
 - Hardware receiver adapter (SoapySDR / vendor ESM API) implementing the
   `acquire()` contract.
 - Multi-platform bearing fusion and TDOA geolocation.
-- Persisted mission log and replay.
+- Batch scenario runs with detection latency and geolocation error against simulation
+  truth.
 - Authentication and role separation for the console.

@@ -7,6 +7,7 @@ import contextlib
 import logging
 import os
 from collections.abc import AsyncIterator
+from pathlib import Path
 from typing import Any, Literal
 
 from fastapi import FastAPI, HTTPException, Query, WebSocket, WebSocketDisconnect
@@ -34,11 +35,23 @@ from .models import (
     GridBounds,
     LinkStatus,
     ReceiverConfig,
+    RecordingInfo,
+    RecordingStatus,
     RelayGrid,
+    ReplayStatus,
     ScenarioInfo,
     SignalLibraryEntry,
     TerrainGrid,
     TerrainInfo,
+)
+from .recorder import (
+    Player,
+    Recorder,
+    Recording,
+    RecordingError,
+    default_name,
+    list_recordings,
+    safe_name,
 )
 
 log = logging.getLogger("ew_core.api")
@@ -74,6 +87,21 @@ class LibraryImportResult(BaseModel):
     ids: list[str]
 
 
+class RecordingStart(BaseModel):
+    name: str | None = None
+
+
+class ReplayStart(BaseModel):
+    name: str
+    speed: float = 1.0
+
+
+class ReplayControl(BaseModel):
+    playing: bool | None = None
+    speed: float | None = None
+    seek_s: float | None = None
+
+
 class Broadcaster:
     def __init__(self) -> None:
         self.clients: set[WebSocket] = set()
@@ -89,20 +117,44 @@ class Broadcaster:
             self.clients.discard(ws)
 
 
-async def _run_loop(app: FastAPI) -> None:
+def _step(app: FastAPI, dt: float) -> dict[str, Any]:
+    """Advance one tick and return the stream payload.
+
+    In replay the engine is paused and frames come from the player, already labelled
+    ``source="replay"``. Live frames are written to the recorder when one is active.
+    """
+    player: Player | None = app.state.player
+    if player is not None:
+        data, new_alerts = player.advance(dt)
+        return {"type": "state", "data": data, "new_alerts": new_alerts}
     engine: Engine = app.state.engine
+    alerts = engine.tick(dt)
+    data = engine.state().model_dump(mode="json")
+    new_alerts = [a.model_dump(mode="json") for a in alerts]
+    rec: Recorder | None = app.state.recorder
+    if rec is not None:
+        rec.write(data, new_alerts)
+    return {"type": "state", "data": data, "new_alerts": new_alerts}
+
+
+def _current_payload(app: FastAPI) -> dict[str, Any]:
+    """The frame a newly connected client should see, without advancing anything."""
+    player: Player | None = app.state.player
+    if player is not None:
+        data, _ = player.advance(0.0)
+        return {"type": "state", "data": data, "new_alerts": []}
+    engine: Engine = app.state.engine
+    return {"type": "state", "data": engine.state().model_dump(mode="json"), "new_alerts": []}
+
+
+async def _run_loop(app: FastAPI) -> None:
     bc: Broadcaster = app.state.broadcaster
     dt = 1.0 / TICK_HZ
     try:
         while True:
             started = asyncio.get_running_loop().time()
-            new_alerts = engine.tick(dt)
+            payload = _step(app, dt)
             if bc.clients:
-                payload = {
-                    "type": "state",
-                    "data": engine.state().model_dump(mode="json"),
-                    "new_alerts": [a.model_dump(mode="json") for a in new_alerts],
-                }
                 await bc.send(payload)
             elapsed = asyncio.get_running_loop().time() - started
             await asyncio.sleep(max(0.0, dt - elapsed))
@@ -125,6 +177,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     if library_path:
         log.info("signal library loaded from %s (%d entries)", library_path, len(library or []))
     app.state.broadcaster = Broadcaster()
+    app.state.recordings_dir = Path(os.environ.get("EW_RECORDINGS_DIR", "recordings"))
+    app.state.recorder = None
+    app.state.player = None
     task = asyncio.create_task(_run_loop(app))
     try:
         yield
@@ -132,6 +187,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         task.cancel()
         with contextlib.suppress(asyncio.CancelledError):
             await task
+        rec: Recorder | None = app.state.recorder
+        if rec is not None:
+            rec.close()
 
 
 def create_app() -> FastAPI:
@@ -146,6 +204,31 @@ def create_app() -> FastAPI:
     def engine() -> Engine:
         return app.state.engine
 
+    def require_live() -> None:
+        if app.state.player is not None:
+            raise HTTPException(
+                status_code=409, detail="replay active: stop the replay to change the live picture"
+            )
+
+    def recording_path(name: str) -> Path:
+        try:
+            safe = safe_name(name)
+        except RecordingError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        return app.state.recordings_dir / safe
+
+    def recording_status() -> RecordingStatus:
+        rec: Recorder | None = app.state.recorder
+        if rec is None:
+            return RecordingStatus(recording=False)
+        return RecordingStatus(
+            recording=True,
+            name=rec.path.name,
+            frames=rec.frames,
+            bytes=rec.bytes,
+            started=rec.created,
+        )
+
     @app.get("/api/health", response_model=Health)
     def health() -> Health:
         return Health(
@@ -154,7 +237,7 @@ def create_app() -> FastAPI:
 
     @app.get("/api/state", response_model=EngineState)
     def state() -> EngineState:
-        return engine().state()
+        return EngineState.model_validate(_current_payload(app)["data"])
 
     @app.get("/api/tracks", response_model=list[EmitterTrack])
     def tracks() -> list[EmitterTrack]:
@@ -189,6 +272,7 @@ def create_app() -> FastAPI:
 
     @app.post("/api/library/import", response_model=LibraryImportResult)
     def library_import(body: LibraryImport) -> LibraryImportResult:
+        require_live()
         try:
             incoming = parse_library(body.library)
             merged = merge_library(engine().library, incoming, body.mode)
@@ -208,6 +292,7 @@ def create_app() -> FastAPI:
 
     @app.post("/api/scenarios/{name}/load", response_model=EngineState)
     def load_scenario(name: str) -> EngineState:
+        require_live()
         try:
             engine().load_scenario(name)
         except KeyError as exc:
@@ -220,6 +305,7 @@ def create_app() -> FastAPI:
 
     @app.put("/api/receiver", response_model=ReceiverConfig)
     def set_receiver(update: ReceiverUpdate) -> ReceiverConfig:
+        require_live()
         current = engine().receiver
         merged = current.model_copy(update=update.model_dump(exclude_none=True))
         try:
@@ -278,7 +364,89 @@ def create_app() -> FastAPI:
 
     @app.put("/api/blue", response_model=BlueNetwork)
     def set_blue(network: BlueNetwork) -> BlueNetwork:
+        require_live()
         return engine().set_blue(network)
+
+    # ------------------------------------------------------- recording / replay
+    @app.get("/api/recording", response_model=RecordingStatus)
+    def recording() -> RecordingStatus:
+        return recording_status()
+
+    @app.post("/api/recording/start", response_model=RecordingStatus)
+    def recording_start(body: RecordingStart | None = None) -> RecordingStatus:
+        require_live()
+        if app.state.recorder is not None:
+            raise HTTPException(status_code=409, detail="already recording")
+        eng = engine()
+        name = body.name if body and body.name else default_name(eng.scenario_name)
+        path = recording_path(name)
+        if path.exists():
+            raise HTTPException(status_code=409, detail=f"{path.name} already exists")
+        app.state.recorder = Recorder(
+            path, scenario=eng.scenario_name, source=eng.source, tick_hz=TICK_HZ
+        )
+        log.info("recording to %s", path)
+        return recording_status()
+
+    @app.post("/api/recording/stop", response_model=RecordingInfo)
+    def recording_stop() -> RecordingInfo:
+        rec: Recorder | None = app.state.recorder
+        if rec is None:
+            raise HTTPException(status_code=409, detail="not recording")
+        app.state.recorder = None
+        info = rec.close()
+        log.info("recording closed: %s (%d frames)", info.name, info.frames)
+        return info
+
+    @app.get("/api/recordings", response_model=list[RecordingInfo])
+    def recordings() -> list[RecordingInfo]:
+        return list_recordings(app.state.recordings_dir)
+
+    @app.get("/api/replay", response_model=ReplayStatus | None)
+    def replay() -> ReplayStatus | None:
+        player: Player | None = app.state.player
+        return player.status() if player is not None else None
+
+    @app.post("/api/replay/start", response_model=ReplayStatus)
+    def replay_start(body: ReplayStart) -> ReplayStatus:
+        if app.state.recorder is not None:
+            raise HTTPException(status_code=409, detail="stop recording before replaying")
+        if body.speed <= 0:
+            raise HTTPException(status_code=422, detail="speed must be positive")
+        path = recording_path(body.name)
+        if not path.is_file():
+            raise HTTPException(status_code=404, detail="recording not found")
+        try:
+            recording = Recording.load(path)
+        except RecordingError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        app.state.player = Player(recording, speed=body.speed)
+        log.info("replaying %s (%d frames)", path.name, len(recording.frames))
+        return app.state.player.status()
+
+    @app.post("/api/replay/control", response_model=ReplayStatus)
+    def replay_control(body: ReplayControl) -> ReplayStatus:
+        player: Player | None = app.state.player
+        if player is None:
+            raise HTTPException(status_code=409, detail="no replay active")
+        if body.speed is not None:
+            try:
+                player.set_speed(body.speed)
+            except ValueError as exc:
+                raise HTTPException(status_code=422, detail=str(exc)) from exc
+        if body.seek_s is not None:
+            player.seek(body.seek_s)
+        if body.playing is not None:
+            player.playing = body.playing
+        return player.status()
+
+    @app.post("/api/replay/stop", response_model=EngineState)
+    def replay_stop() -> EngineState:
+        if app.state.player is None:
+            raise HTTPException(status_code=409, detail="no replay active")
+        app.state.player = None
+        log.info("replay stopped; live picture resumed")
+        return engine().state()
 
     @app.get("/api/links", response_model=list[LinkStatus])
     def links() -> list[LinkStatus]:
@@ -310,17 +478,11 @@ def create_app() -> FastAPI:
         bc.clients.add(ws)
         try:
             await ws.send_json({"type": "hello", "version": __version__, "tick_hz": TICK_HZ})
-            await ws.send_json(
-                {
-                    "type": "state",
-                    "data": engine().state().model_dump(mode="json"),
-                    "new_alerts": [],
-                }
-            )
+            await ws.send_json(_current_payload(app))
             while True:
                 # Clients may send pings or retune requests.
                 msg = await ws.receive_json()
-                if msg.get("type") == "retune":
+                if msg.get("type") == "retune" and app.state.player is None:
                     update = ReceiverUpdate.model_validate(msg.get("data", {}))
                     set_receiver(update)
         except WebSocketDisconnect:
