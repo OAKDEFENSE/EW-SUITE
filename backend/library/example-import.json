@@ -1,0 +1,43 @@
+{
+  "$comment": "Example signal library import for the EW Suite. Merge it with POST /api/library/import or the console's Library > Import. Entries here are notional.",
+  "version": 1,
+  "entries": [
+    {
+      "id": "UAS-VID-13",
+      "name": "1.3 GHz analogue FPV video",
+      "emitter_class": "uas_video",
+      "threat": "medium",
+      "freq_min_hz": 1200000000,
+      "freq_max_hz": 1360000000,
+      "pulsed": false,
+      "bw_min_hz": 12000000,
+      "bw_max_hz": 30000000,
+      "notes": "Long-range analogue video, 8 channels across 1.2-1.36 GHz."
+    },
+    {
+      "id": "UAS-TLM-433",
+      "name": "433 MHz UAS telemetry beacon",
+      "emitter_class": "uas_control",
+      "threat": "low",
+      "freq_min_hz": 433050000,
+      "freq_max_hz": 434790000,
+      "pulsed": false,
+      "bw_max_hz": 500000,
+      "notes": "Low-rate telemetry downlink; overrides nothing, appends beside UAS-C2-433."
+    },
+    {
+      "id": "SR-S",
+      "name": "S-band air surveillance radar (site-tuned)",
+      "emitter_class": "surveillance_radar",
+      "threat": "low",
+      "freq_min_hz": 2700000000,
+      "freq_max_hz": 3100000000,
+      "pulsed": true,
+      "pri_min_us": 900,
+      "pri_max_us": 1100,
+      "pw_min_us": 5,
+      "pw_max_us": 15,
+      "notes": "Same ID as a shipped entry: a merge import replaces it, tightening the PRI and PW windows."
+    }
+  ]
+}
