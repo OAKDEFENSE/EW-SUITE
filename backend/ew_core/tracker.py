@@ -12,6 +12,7 @@ from .classifier import classify, is_threat
 from .models import (
     THREAT_RANK,
     Classification,
+    ClockSource,
     Detection,
     EmitterTrack,
     GeoFix,
@@ -63,6 +64,7 @@ class _Track:
     los: bool | None = None
     node_ids: set[str] = field(default_factory=set)
     ambiguous_bearings: int = 0
+    last_toa: tuple[float, float, float] | None = None  # (lat, lon, toa_s) at this node
     # Two minutes of bearings at 5 Hz: a long baseline for a moving platform while still
     # tracking slowly moving emitters.
     bearing_obs: deque[tuple[float, float, float]] = field(
@@ -117,9 +119,11 @@ class Tracker:
         max_geo_error_frac: float = 0.5,
         propagation: PropagationModel | None = None,
         node_id: str = "node-1",
+        clock_sigma_s: float | None = None,
     ) -> None:
         self.library = library
         self.node_id = node_id
+        self.clock_sigma_s = clock_sigma_s
         self.propagation = propagation
         self.max_geo_error_m = max_geo_error_m
         self.max_geo_error_frac = max_geo_error_frac
@@ -300,6 +304,8 @@ class Tracker:
         tr.los = loss.los
 
     def _record_bearing(self, tr: _Track, det: Detection, ownship: Ownship, now: float) -> None:
+        if det.toa_s is not None:
+            tr.last_toa = (ownship.position.lat, ownship.position.lon, det.toa_s)
         if det.bearing_deg is None:
             return
         if det.bearing_ambiguous:
@@ -376,28 +382,84 @@ class Tracker:
                 if best is not None:
                     obs.append((r.position.lat, r.position.lon, best.bearing_deg))
                     nodes.append(r.node_id)
-            if len(obs) < 2:
+            candidate = None
+            if len(obs) >= 2:
+                result = geo.triangulate(obs, time_ordered=False)
+                if result is not None:
+                    candidate = (*result, GeoMethod.MULTI_NODE, nodes, len(obs))
+            tdoa = self._tdoa_candidate(tr, fresh, candidate)
+            if tdoa is not None and (candidate is None or tdoa[2] < candidate[2]):
+                candidate = tdoa
+            if candidate is None:
                 continue
-            result = geo.triangulate(obs, time_ordered=False)
-            if result is None:
-                continue
-            lat, lon, err = result
+            lat, lon, err, method, used, n_obs = candidate
             range_m = geo.distance_m(obs[0][0], obs[0][1], lat, lon)
             if err > self.max_geo_error_m or err > self.max_geo_error_frac * range_m:
                 continue
-            if tr.geo is not None and tr.geo.method == GeoMethod.BEARINGS_ONLY:
-                if err >= tr.geo.error_radius_m:
-                    continue
+            if tr.geo is not None and err >= tr.geo.error_radius_m:
+                continue
             tr.geo = GeoFix(
                 position=Position(lat=lat, lon=lon, alt_m=0.0),
                 error_radius_m=round(err, 0),
-                n_bearings=len(obs),
-                method=GeoMethod.MULTI_NODE,
-                node_ids=nodes,
+                n_bearings=n_obs,
+                method=method,
+                node_ids=used,
             )
-            tr.node_ids.update(nodes)
+            tr.node_ids.update(used)
             self._estimate_link(tr, ownship)
             if not tr.geo_alerted:
                 tr.geo_alerted = True
                 events.append(TrackEvent(TrackEventKind.GEO_FIX, tr.to_model()))
         return events
+
+    @staticmethod
+    def _clock_sigma(source: ClockSource, uncertainty_s: float | None) -> float | None:
+        """Timing sigma a node's clock supports for TDOA, or None when it cannot take part."""
+        if uncertainty_s is not None:
+            return uncertainty_s
+        if source == ClockSource.SIMULATION:
+            return 30e-9
+        return None  # a free-running system clock is not usable for TDOA
+
+    def _tdoa_candidate(
+        self,
+        tr: _Track,
+        fresh: list[NodeReport],
+        bearing_fix: tuple | None,
+    ) -> tuple[float, float, float, GeoMethod, list[str], int] | None:
+        """TDOA solution from this node plus every fresh node that reports a time of arrival
+        on the track's signal with a usable clock. Needs three nodes in total."""
+        if tr.last_toa is None:
+            return None
+        own_sigma = self.clock_sigma_s if self.clock_sigma_s is not None else 30e-9
+        obs = [(tr.last_toa[0], tr.last_toa[1], tr.last_toa[2], own_sigma)]
+        used = [self.node_id]
+        for r in fresh:
+            sigma = self._clock_sigma(r.clock_source, r.clock_uncertainty_s)
+            if sigma is None:
+                continue
+            best = None
+            best_df = float("inf")
+            for b in r.bearings:
+                if b.toa_s is None:
+                    continue
+                df = abs(b.freq_hz - tr.freq_hz)
+                tol = max(self.freq_tol_frac * tr.freq_hz, tr.bandwidth_hz, b.bandwidth_hz)
+                if df <= tol and df < best_df:
+                    best, best_df = b, df
+            if best is not None:
+                obs.append((r.position.lat, r.position.lon, best.toa_s, sigma))
+                used.append(r.node_id)
+        if len(obs) < 3:
+            return None
+        # Arrival times must belong to the same emission: reject spreads a signal could not
+        # cover between the nodes (no two nodes are further apart than this).
+        span = max(o[2] for o in obs) - min(o[2] for o in obs)
+        if span > 1.0e-2:
+            return None
+        init = (bearing_fix[0], bearing_fix[1]) if bearing_fix is not None else None
+        result = geo.tdoa_fix(obs, init=init, max_range_m=400_000.0)
+        if result is None:
+            return None
+        lat, lon, err = result
+        return lat, lon, err, GeoMethod.TDOA, used, len(obs)

@@ -79,6 +79,11 @@ docker compose up --build       # console on http://localhost:8080
   and a multi-node fix replaces the own-platform fix when it is tighter. Fixes say which
   method and nodes produced them. `EW_REMOTE_NODES="node-2:lat,lon,alt;..."` runs simulated
   fixed nodes on the same scenario, labelled simulated, for demonstrations.
+- **TDOA**: when three or more nodes with declared clock quality (GNSS, PTP, or a stated
+  uncertainty) report a time of arrival on the same signal, the tracker solves the
+  hyperbolic fix by weighted Gauss-Newton, seeded by the bearing fix, and keeps it when it
+  is tighter than the bearing solution. Nodes on free-running system clocks do not take part.
+  The simulation stamps arrivals with a declared 30 ns clock error.
 - **Emitter EIRP estimation**: once a track is geolocated, its peak received power and
   the modelled path loss give an EIRP estimate and a line-of-sight flag, which drive the
   coverage map.
@@ -234,5 +239,5 @@ backend with `EW_TERRAIN=hgt:/path/to/tiles`. Missing tiles read as sea level.
 
 - Hardware receiver adapter (SoapySDR / vendor ESM API) implementing the
   `acquire()` contract live, as `capture.py` does from a file.
-- TDOA geolocation between time-synchronised nodes.
+- FDOA and TDOA/FDOA hybrid for moving nodes.
 - Authentication and role separation for the console.

@@ -77,6 +77,7 @@ def fuse_descriptors(
                     "bearing_deg": d.bearing_deg,
                     "bearing_ambiguous": getattr(d, "bearing_ambiguous", False),
                     "pulse": d.pulse,
+                    "toa_s": getattr(d, "toa_s", None),
                 }
             )
             used.add(best_i)

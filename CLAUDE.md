@@ -24,6 +24,8 @@ pipeline (simulated receiver → detector → tracker/geolocation/classifier →
 - Remote nodes speak `NodeReport` (position, time, clock, bearings). `Tracker.fuse_remote`
   is the only place remote bearings meet local tracks; `SimulatedNode` in `simulation.py`
   produces the same message from synthesised samples and is always flagged simulated.
+  Times of arrival feed `geo.tdoa_fix` only from nodes whose clock quality is declared;
+  a `system` clock with no uncertainty never enters a TDOA solution.
 - Propagation lives in `propagation.py` on top of a `Terrain` from `terrain.py`; both are
   vectorised over numpy arrays so coverage grids are computed in one call. Emitter `alt_m`
   in scenarios is height above ground; ownship altitude is MSL.

@@ -112,12 +112,16 @@ def test_engine_simulated_nodes_fix_quickly_and_report_status():
     assert {n.node_id for n in st.nodes} == {"node-2", "node-3"}
     assert all(n.simulated and n.clock_source == "simulation" and n.bearings for n in st.nodes)
     fixed = [t for t in st.tracks if t.geo is not None]
-    assert fixed and all(t.geo.method == GeoMethod.MULTI_NODE for t in fixed)
+    assert fixed and all(t.geo.method in (GeoMethod.MULTI_NODE, GeoMethod.TDOA) for t in fixed)
     truth = {e.freq_hz: (e.lat, e.lon) for e in eng.env.scenario.emitters}
     for t in fixed:
         lat, lon = min(truth.items(), key=lambda kv: abs(kv[0] - t.freq_hz))[1]
         assert geo.distance_m(t.geo.position.lat, t.geo.position.lon, lat, lon) < 8000
-    assert any("by nodes" in a.message for a in st.alerts if a.kind == "geo_fix")
+    assert any(
+        "by nodes" in a.message or "TDOA across" in a.message
+        for a in st.alerts
+        if a.kind == "geo_fix"
+    )
     # Reloading keeps the nodes and clears their reports.
     eng.load_scenario("quiet_range")
     assert eng.remote_reports == {} and len(eng.sim_nodes) == 2

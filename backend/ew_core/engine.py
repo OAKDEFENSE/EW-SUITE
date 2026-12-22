@@ -535,8 +535,9 @@ class Engine:
             return self._push_alert(ThreatLevel.NONE, AlertKind.TRACK_LOST, t.id, f"Lost {label}")
         if ev.kind == TrackEventKind.GEO_FIX and t.geo is not None:
             how = (
-                f" by nodes {', '.join(t.geo.node_ids)}"
-                if t.geo.method == GeoMethod.MULTI_NODE
+                f" by {'TDOA across' if t.geo.method == GeoMethod.TDOA else 'nodes'} "
+                f"{', '.join(t.geo.node_ids)}"
+                if t.geo.method != GeoMethod.BEARINGS_ONLY
                 else ""
             )
             return self._push_alert(

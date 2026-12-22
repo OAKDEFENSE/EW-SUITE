@@ -42,7 +42,7 @@ export interface Ownship {
   speed_mps: number;
 }
 
-export type GeoMethod = "bearings_only" | "multi_node";
+export type GeoMethod = "bearings_only" | "multi_node" | "tdoa";
 
 export interface GeoFix {
   position: Position;
@@ -59,6 +59,7 @@ export interface NodeBearing {
   bearing_deg: number;
   power_dbm: number;
   ambiguous: boolean;
+  toa_s: number | null;
 }
 
 export interface RemoteNodeStatus {

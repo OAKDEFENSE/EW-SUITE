@@ -197,3 +197,84 @@ def triangulate(
 
     lat, lon = from_local_xy(x, y, ref_lat, ref_lon)
     return lat, lon, error_radius
+
+
+C0 = 299_792_458.0
+
+
+def tdoa_fix(
+    observations: Sequence[tuple[float, float, float, float]],
+    *,
+    init: tuple[float, float] | None = None,
+    max_range_m: float = 400_000.0,
+    max_iter: int = 30,
+) -> tuple[float, float, float] | None:
+    """Hyperbolic (TDOA) position from time-synchronised nodes.
+
+    ``observations`` are ``(lat, lon, toa_s, sigma_s)`` per node: the arrival time of the
+    same emission at that node and the one-sigma timing error of its clock plus
+    measurement. Needs three or more nodes. Weighted Gauss-Newton on the range differences
+    to the first node, started from ``init`` (a bearing fix) or the nodes' centroid. Ranges
+    are great-circle distances evaluated at every iteration, so the solution is not limited
+    by a flat-earth projection over long baselines. Returns ``(lat, lon, error_radius_m)``
+    or ``None`` when the geometry does not resolve (fewer than three nodes, singular
+    Jacobian, divergence, or a solution beyond ``max_range_m`` of every node).
+    """
+    n = len(observations)
+    if n < 3:
+        return None
+    lats = np.array([o[0] for o in observations], dtype=float)
+    lons = np.array([o[1] for o in observations], dtype=float)
+    toa = np.array([o[2] for o in observations], dtype=float)
+    sig = np.array([max(o[3], 1e-9) for o in observations], dtype=float)
+    d = C0 * (toa[1:] - toa[0])
+    w = 1.0 / (C0**2 * (sig[1:] ** 2 + sig[0] ** 2))
+    if init is not None:
+        lat, lon = float(init[0]), float(init[1])
+    else:
+        lat, lon = float(lats.mean()) + 0.01, float(lons.mean()) + 0.01
+
+    def geometry(lat_p: float, lon_p: float) -> tuple[np.ndarray, np.ndarray]:
+        """Ranges to every node and unit vectors (node -> point) in a frame at the point."""
+        r = np.array([distance_m(a, b, lat_p, lon_p) for a, b in zip(lats, lons, strict=True)])
+        r = np.maximum(r, 1.0)
+        xy = np.array([to_local_xy(a, b, lat_p, lon_p) for a, b in zip(lats, lons, strict=True)])
+        u = -xy / np.maximum(np.hypot(xy[:, 0], xy[:, 1]), 1.0)[:, None]
+        return r, u
+
+    for _ in range(max_iter):
+        r, u = geometry(lat, lon)
+        res = (r[1:] - r[0]) - d
+        jac = u[1:] - u[0]
+        a = jac.T @ (w[:, None] * jac)
+        try:
+            step = np.linalg.solve(a + 1e-9 * np.eye(2), -(jac.T @ (w * res)))
+        except np.linalg.LinAlgError:
+            return None
+        norm = float(np.hypot(*step))
+        if not math.isfinite(norm):
+            return None
+        if norm > 50_000.0:
+            step *= 50_000.0 / norm
+            norm = 50_000.0
+        lat, lon = from_local_xy(float(step[0]), float(step[1]), lat, lon)
+        if norm < 0.5:
+            break
+    r, u = geometry(lat, lon)
+    if r.min() > max_range_m:
+        return None
+    jac = u[1:] - u[0]
+    a = jac.T @ (w[:, None] * jac)
+    try:
+        cov = np.linalg.inv(a)
+    except np.linalg.LinAlgError:
+        return None
+    if not np.isfinite(cov).all() or cov[0, 0] <= 0 or cov[1, 1] <= 0:
+        return None
+    res = (r[1:] - r[0]) - d
+    dof = max(n - 3, 0)
+    if dof > 0:
+        chi2 = float((w * res * res).sum())
+        cov = cov * max(1.0, chi2 / dof)
+    err = float(math.sqrt(np.trace(cov)))
+    return lat, lon, err

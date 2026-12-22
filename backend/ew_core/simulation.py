@@ -145,6 +145,12 @@ class PulseDescriptor:
     power_dbm: float
     pulse: PulseParams | None
     bearing_ambiguous: bool = False
+    toa_s: float | None = None
+
+
+SIM_CLOCK_SIGMA_S = 30e-9
+"""Timing error applied to every simulated time of arrival (a GNSS-disciplined clock plus a
+burst-edge measurement). Stated so TDOA fixes are weighted by a declared uncertainty."""
 
 
 DEFAULT_DF_SETUP = DfSetup(
@@ -558,7 +564,7 @@ class RfEnvironment:
         noise_db = self.rng.normal(self.scenario.noise_floor_dbm, 1.5, n)
         power_lin = 10 ** (noise_db / 10)
         descriptors: list[PulseDescriptor] = []
-        pending: list[tuple[SimEmitter, float, float, PulseParams | None]] = []
+        pending: list[tuple[SimEmitter, float, float, PulseParams | None, float]] = []
 
         for e in self.scenario.emitters:
             if not e.transmitting(self.t):
@@ -598,7 +604,12 @@ class RfEnvironment:
                         pri_us=e.pri_us * (1 + self.rng.normal(0, 0.01)),
                         pw_us=e.pw_us * (1 + self.rng.normal(0, 0.03)),
                     )
-                pending.append((e, true_brg, rx_dbm, pulse))
+                slant = math.hypot(
+                    geo.distance_m(own.position.lat, own.position.lon, e.lat, e.lon),
+                    own.position.alt_m - self.propagation.msl(e.lat, e.lon, e.alt_m),
+                )
+                toa = wall_time + slant / dfmod.C0 + self.rng.normal(0.0, SIM_CLOCK_SIGMA_S)
+                pending.append((e, true_brg, rx_dbm, pulse, toa))
 
         descriptors = self._direction_find(pending)
         power_db = 10 * np.log10(power_lin)
@@ -612,7 +623,7 @@ class RfEnvironment:
         return frame, descriptors
 
     def _direction_find(
-        self, pending: list[tuple[SimEmitter, float, float, PulseParams | None]]
+        self, pending: list[tuple[SimEmitter, float, float, PulseParams | None, float]]
     ) -> list[PulseDescriptor]:
         """Bearings for the visible signals: estimated from synthesised array samples when a
         DF setup is configured, otherwise truth plus Gaussian noise."""
@@ -620,11 +631,11 @@ class RfEnvironment:
         if not pending:
             return out
         if self.df_geom is None or self.df_setup is None:
-            for e, brg, rx_dbm, pulse in pending:
+            for e, brg, rx_dbm, pulse, toa in pending:
                 noisy = geo.wrap_deg(brg + self.rng.normal(0, self.bearing_sigma_deg))
-                out.append(PulseDescriptor(e.freq_hz, noisy, rx_dbm, pulse))
+                out.append(PulseDescriptor(e.freq_hz, noisy, rx_dbm, pulse, toa_s=toa))
             return out
-        for e, brg, rx_dbm, pulse in pending:
+        for e, brg, rx_dbm, pulse, toa in pending:
             snr_db = rx_dbm - self.df_noise_dbm
             x = dfmod.synth_snapshots(
                 self.df_geom, e.freq_hz, brg, snr_db, self.df_setup.snapshots, self.rng
@@ -634,7 +645,12 @@ class RfEnvironment:
                 continue
             out.append(
                 PulseDescriptor(
-                    e.freq_hz, peaks[0].az_deg, rx_dbm, pulse, bearing_ambiguous=peaks[0].ambiguous
+                    e.freq_hz,
+                    peaks[0].az_deg,
+                    rx_dbm,
+                    pulse,
+                    bearing_ambiguous=peaks[0].ambiguous,
+                    toa_s=toa,
                 )
             )
         return out
@@ -677,12 +693,14 @@ class SimulatedNode(RfEnvironment):
             time=wall_time,
             position=self.position,
             clock_source=ClockSource.SIMULATION,
+            clock_uncertainty_s=SIM_CLOCK_SIGMA_S,
             bearings=[
                 NodeBearing(
                     freq_hz=d.freq_hz,
                     bearing_deg=d.bearing_deg,
                     power_dbm=d.power_dbm,
                     ambiguous=d.bearing_ambiguous,
+                    toa_s=d.toa_s,
                 )
                 for d in descriptors
             ],

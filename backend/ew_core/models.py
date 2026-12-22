@@ -108,6 +108,9 @@ class Detection(BaseModel):
         "well (linear-array mirror, grating lobe); not used for geolocation",
     )
     pulse: PulseParams | None = None
+    toa_s: float | None = Field(
+        default=None, description="Arrival time of the latest burst edge in this node's clock"
+    )
 
 
 class DfSetup(BaseModel):
@@ -125,6 +128,8 @@ class GeoMethod(StrEnum):
     """One moving platform: bearings accumulated along its track."""
     MULTI_NODE = "multi_node"
     """Simultaneous bearings from two or more sensor nodes at different positions."""
+    TDOA = "tdoa"
+    """Time difference of arrival between three or more time-synchronised nodes."""
 
 
 class GeoFix(BaseModel):
@@ -143,6 +148,9 @@ class NodeBearing(BaseModel):
     bearing_deg: float = Field(ge=0, lt=360)
     power_dbm: float
     ambiguous: bool = False
+    toa_s: float | None = Field(
+        default=None, description="Arrival time of the latest burst edge in the node's clock"
+    )
 
 
 class NodeReport(BaseModel):
