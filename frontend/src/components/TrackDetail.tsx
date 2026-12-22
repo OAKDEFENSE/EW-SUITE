@@ -72,6 +72,13 @@ export function TrackDetail({ track, entry, now, ownship }: Props) {
         <Row label="Library">{c.library_id ?? "—"}</Row>
         <Row label="Hits">{track.hits}</Row>
         <Row label="Sensors">{track.node_ids.length ? track.node_ids.join(", ") : "—"}</Row>
+        {track.ambiguous_bearings > 0 && (
+          <Row label="DF rejected">
+            <span className="warn" title="Bearings the DF estimator flagged as ambiguous; not used for geolocation">
+              {track.ambiguous_bearings} ambiguous
+            </span>
+          </Row>
+        )}
         <Row label="First seen">{formatUtc(track.first_seen)}</Row>
         <Row label="Last seen">
           {formatUtc(track.last_seen)} <span className="dim">({formatAge(now - track.last_seen)} ago)</span>

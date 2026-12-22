@@ -73,7 +73,11 @@ def fuse_descriptors(
         if best_i >= 0:
             det = detections[best_i]
             detections[best_i] = det.model_copy(
-                update={"bearing_deg": d.bearing_deg, "pulse": d.pulse}
+                update={
+                    "bearing_deg": d.bearing_deg,
+                    "bearing_ambiguous": getattr(d, "bearing_ambiguous", False),
+                    "pulse": d.pulse,
+                }
             )
             used.add(best_i)
     return detections

@@ -19,6 +19,7 @@ function track(id: string, threat: EmitterTrack["classification"]["threat"], sta
     peak_power_dbm: null,
     est_eirp_dbm: null,
     los: null,
+    ambiguous_bearings: 0,
     node_ids: ["node-1"],
   };
 }
@@ -37,6 +38,7 @@ function engine(tracks: EmitterTrack[]): EngineState {
     links: [],
     source: "simulation",
     replay: null,
+    df: null,
   };
 }
 

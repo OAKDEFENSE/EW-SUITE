@@ -346,6 +346,7 @@ class Engine:
             blue=self.blue,
             links=self.links,
             source=self.source,
+            df=self.env.df_setup,
         )
 
     # ------------------------------------------------------------- alerts

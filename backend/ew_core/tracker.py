@@ -60,6 +60,7 @@ class _Track:
     est_eirp_dbm: float | None = None
     los: bool | None = None
     node_ids: set[str] = field(default_factory=set)
+    ambiguous_bearings: int = 0
     # Two minutes of bearings at 5 Hz: a long baseline for a moving platform while still
     # tracking slowly moving emitters.
     bearing_obs: deque[tuple[float, float, float]] = field(
@@ -89,6 +90,7 @@ class _Track:
             est_eirp_dbm=self.est_eirp_dbm,
             los=self.los,
             node_ids=sorted(self.node_ids),
+            ambiguous_bearings=self.ambiguous_bearings,
         )
 
 
@@ -297,6 +299,10 @@ class Tracker:
 
     def _record_bearing(self, tr: _Track, det: Detection, ownship: Ownship, now: float) -> None:
         if det.bearing_deg is None:
+            return
+        if det.bearing_ambiguous:
+            # A mirror or grating-lobe bearing would pull the fix to a phantom position.
+            tr.ambiguous_bearings += 1
             return
         tr.bearing_obs.append((ownship.position.lat, ownship.position.lon, det.bearing_deg))
 

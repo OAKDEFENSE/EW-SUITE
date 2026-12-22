@@ -102,7 +102,22 @@ class Detection(BaseModel):
     bandwidth_hz: float
     power_dbm: float
     bearing_deg: float | None = None
+    bearing_ambiguous: bool = Field(
+        default=False,
+        description="The DF estimator found another bearing that fits the samples about as "
+        "well (linear-array mirror, grating lobe); not used for geolocation",
+    )
     pulse: PulseParams | None = None
+
+
+class DfSetup(BaseModel):
+    """How bearings are made: the array the DF channel samples and the estimator run on it."""
+
+    array: str = Field(description="Array geometry, e.g. uca5 (five-element circular)")
+    n_elements: int
+    method: Literal["music", "bartlett", "interferometer"]
+    snapshots: int = Field(description="Samples per element per bearing estimate")
+    design_freq_hz: float = Field(description="Frequency the element spacing was set for")
 
 
 class GeoFix(BaseModel):
@@ -155,6 +170,9 @@ class EmitterTrack(BaseModel):
     )
     los: bool | None = Field(
         default=None, description="Whether the geolocated fix is line-of-sight from ownship"
+    )
+    ambiguous_bearings: int = Field(
+        default=0, description="Bearing measurements rejected as ambiguous by the DF estimator"
     )
     node_ids: list[str] = Field(
         default_factory=list, description="Sensor nodes that contributed detections"
@@ -385,6 +403,7 @@ class EngineState(BaseModel):
     links: list[LinkStatus]
     source: DataSource = "simulation"
     replay: ReplayStatus | None = None
+    df: DfSetup | None = Field(default=None, description="DF channel configuration")
 
 
 class TerrainInfo(BaseModel):

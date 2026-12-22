@@ -58,6 +58,13 @@ docker compose up --build       # console on http://localhost:8080
 - **Terrain-aware propagation**: free-space loss plus 4/3-Earth curvature and single
   knife-edge diffraction over a sampled terrain profile. Terrain comes from a flat model,
   a built-in synthetic coastline, or real SRTM / ASTER `.hgt` tiles.
+- **Direction finding from array samples**: bearings are estimated, not assumed. `df.py`
+  takes a multichannel snapshot matrix from an antenna array (ULA or UCA geometry) and runs
+  MUSIC, a Bartlett beamformer or a two-element interferometer. The simulated receiver
+  synthesises the samples a five-element circular array would see for each visible signal
+  and calls the same estimator a hardware adapter would. Bearings that another direction
+  explains about as well (linear-array mirror, grating lobe) are flagged ambiguous and
+  kept out of geolocation; the track shows how many were rejected.
 - **Emitter EIRP estimation**: once a track is geolocated, its peak received power and
   the modelled path loss give an EIRP estimate and a line-of-sight flag, which drive the
   coverage map.

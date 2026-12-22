@@ -65,6 +65,12 @@ export function StatusBar({
             : "—"}
         </span>
       </div>
+      <div className="status-item" title="Direction-finding channel: array and estimator producing the bearings">
+        <label>DF</label>
+        <span className="mono">
+          {engine?.df ? `${engine.df.method.toUpperCase()} ${engine.df.array} ×${engine.df.snapshots}` : "—"}
+        </span>
+      </div>
       <div className="status-item">
         <label>UTC</label>
         <span className="mono">{engine ? formatUtc(engine.time) : "--:--:--Z"}</span>

@@ -16,6 +16,11 @@ pipeline (simulated receiver → detector → tracker/geolocation/classifier →
 - Keep the pipeline hardware-agnostic: anything that talks to a receiver lives behind the
   `acquire(receiver, time) -> (SpectrumFrame, list[PulseDescriptor])` contract in
   `simulation.py`. Detector, tracker, classifier and API must not know about the simulation.
+- Bearings come only from `df.py` (`estimate_aoa` on an `(n_elements, n_snapshots)` complex
+  matrix). The simulation synthesises array samples and calls it; a hardware adapter does the
+  same with real samples. Never write a bearing from geometry into a descriptor outside the
+  explicit `df_setup=None` fallback. Ambiguous bearings carry `bearing_ambiguous=True` and
+  are never used for geolocation.
 - Propagation lives in `propagation.py` on top of a `Terrain` from `terrain.py`; both are
   vectorised over numpy arrays so coverage grids are computed in one call. Emitter `alt_m`
   in scenarios is height above ground; ownship altitude is MSL.

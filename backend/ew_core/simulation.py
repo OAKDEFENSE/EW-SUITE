@@ -12,16 +12,19 @@ and the rest of the pipeline (detector, tracker, classifier, API) is unchanged.
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass, field
 
 import numpy as np
 
+from . import df as dfmod
 from . import geo
 from .models import (
     BlueLink,
     BlueNetwork,
     BlueNode,
     BlueNodeKind,
+    DfSetup,
     EmitterClass,
     Ownship,
     Position,
@@ -138,6 +141,15 @@ class PulseDescriptor:
     bearing_deg: float
     power_dbm: float
     pulse: PulseParams | None
+    bearing_ambiguous: bool = False
+
+
+DEFAULT_DF_SETUP = DfSetup(
+    array="uca5", n_elements=5, method="music", snapshots=32, design_freq_hz=3e9
+)
+"""Five-element circular array with a half-wavelength chord at 3 GHz, MUSIC on 32 snapshots.
+The chord is a quarter wavelength at 1.5 GHz and 1.5 wavelengths at 9 GHz; the estimator
+flags any bearing that a second spectrum peak explains about as well."""
 
 
 def littoral_blue_network() -> BlueNetwork:
@@ -481,10 +493,21 @@ def build_scenarios() -> dict[str, Scenario]:
 
 
 class RfEnvironment:
-    """Propagates the scenario and synthesises receiver output each tick."""
+    """Propagates the scenario and synthesises receiver output each tick.
+
+    Bearings are not copied from the geometry. For every signal the DF channel can see,
+    the environment synthesises the multichannel samples a real array would receive at
+    that bearing and SNR and runs :mod:`ew_core.df` on them, exactly as a hardware adapter
+    would on real samples. ``df_setup=None`` falls back to truth plus Gaussian noise of
+    ``bearing_sigma_deg`` for tests that need a known error distribution.
+    """
 
     def __init__(
-        self, scenario: Scenario, seed: int | None = None, terrain: Terrain | None = None
+        self,
+        scenario: Scenario,
+        seed: int | None = None,
+        terrain: Terrain | None = None,
+        df_setup: DfSetup | None = DEFAULT_DF_SETUP,
     ) -> None:
         self.scenario = scenario
         self.rng = np.random.default_rng(seed)
@@ -492,6 +515,18 @@ class RfEnvironment:
         self.bearing_sigma_deg = 2.0
         self.terrain: Terrain = terrain or FlatTerrain()
         self.propagation = PropagationModel(self.terrain)
+        self.df_setup = df_setup
+        self.df_geom: dfmod.ArrayGeometry | None = (
+            dfmod.parse_geometry(
+                f"{df_setup.array.rstrip('0123456789')}:{df_setup.n_elements}:half",
+                df_setup.design_freq_hz,
+            )
+            if df_setup is not None
+            else None
+        )
+        # Per-element noise power the DF channel sees, relative to the spectrum noise floor
+        # (a DF channel integrates over the signal bandwidth, not the whole band).
+        self.df_noise_dbm = scenario.noise_floor_dbm - 6.0
 
     # ------------------------------------------------------------------ state
     def step(self, dt: float) -> None:
@@ -520,6 +555,7 @@ class RfEnvironment:
         noise_db = self.rng.normal(self.scenario.noise_floor_dbm, 1.5, n)
         power_lin = 10 ** (noise_db / 10)
         descriptors: list[PulseDescriptor] = []
+        pending: list[tuple[SimEmitter, float, float, PulseParams | None]] = []
 
         for e in self.scenario.emitters:
             if not e.transmitting(self.t):
@@ -559,17 +595,9 @@ class RfEnvironment:
                         pri_us=e.pri_us * (1 + self.rng.normal(0, 0.01)),
                         pw_us=e.pw_us * (1 + self.rng.normal(0, 0.03)),
                     )
-                descriptors.append(
-                    PulseDescriptor(
-                        freq_hz=e.freq_hz,
-                        bearing_deg=geo.wrap_deg(
-                            true_brg + self.rng.normal(0, self.bearing_sigma_deg)
-                        ),
-                        power_dbm=rx_dbm,
-                        pulse=pulse,
-                    )
-                )
+                pending.append((e, true_brg, rx_dbm, pulse))
 
+        descriptors = self._direction_find(pending)
         power_db = 10 * np.log10(power_lin)
         frame = SpectrumFrame(
             time=wall_time,
@@ -579,3 +607,31 @@ class RfEnvironment:
             noise_floor_dbm=float(np.median(power_db)),
         )
         return frame, descriptors
+
+    def _direction_find(
+        self, pending: list[tuple[SimEmitter, float, float, PulseParams | None]]
+    ) -> list[PulseDescriptor]:
+        """Bearings for the visible signals: estimated from synthesised array samples when a
+        DF setup is configured, otherwise truth plus Gaussian noise."""
+        out: list[PulseDescriptor] = []
+        if not pending:
+            return out
+        if self.df_geom is None or self.df_setup is None:
+            for e, brg, rx_dbm, pulse in pending:
+                noisy = geo.wrap_deg(brg + self.rng.normal(0, self.bearing_sigma_deg))
+                out.append(PulseDescriptor(e.freq_hz, noisy, rx_dbm, pulse))
+            return out
+        for e, brg, rx_dbm, pulse in pending:
+            snr_db = rx_dbm - self.df_noise_dbm
+            x = dfmod.synth_snapshots(
+                self.df_geom, e.freq_hz, brg, snr_db, self.df_setup.snapshots, self.rng
+            )
+            peaks = dfmod.estimate_aoa(x, self.df_geom, e.freq_hz, self.df_setup.method)
+            if not peaks or not math.isfinite(peaks[0].az_deg):
+                continue
+            out.append(
+                PulseDescriptor(
+                    e.freq_hz, peaks[0].az_deg, rx_dbm, pulse, bearing_ambiguous=peaks[0].ambiguous
+                )
+            )
+        return out

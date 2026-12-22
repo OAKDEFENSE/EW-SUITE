@@ -72,6 +72,7 @@ export interface EmitterTrack {
   peak_power_dbm: number | null;
   est_eirp_dbm: number | null;
   los: boolean | null;
+  ambiguous_bearings: number;
   node_ids: string[];
 }
 
@@ -230,6 +231,17 @@ export interface RecordingInfo {
   complete: boolean;
 }
 
+export type DfMethod = "music" | "bartlett" | "interferometer";
+
+/** How bearings are made: the array the DF channel samples and the estimator run on it. */
+export interface DfSetup {
+  array: string;
+  n_elements: number;
+  method: DfMethod;
+  snapshots: number;
+  design_freq_hz: number;
+}
+
 export interface EngineState {
   time: number;
   scenario: string;
@@ -243,6 +255,7 @@ export interface EngineState {
   links: LinkStatus[];
   source: DataSource;
   replay: ReplayStatus | null;
+  df: DfSetup | null;
 }
 
 export interface TerrainInfo {
