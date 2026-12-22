@@ -406,6 +406,42 @@ class EngineState(BaseModel):
     df: DfSetup | None = Field(default=None, description="DF channel configuration")
 
 
+# ------------------------------------------------------------------ radar detectability
+
+
+class RadarAssumptions(BaseModel):
+    """What the ESM picture does not know about a radar's receiver, stated explicitly."""
+
+    rx_gain_dbi: float = Field(default=30.0, description="Radar receive antenna gain")
+    noise_figure_db: float = Field(default=5.0, ge=0.0)
+    bandwidth_hz: float = Field(
+        default=1e6, gt=0.0, description="Receiver bandwidth; 1 / pulse width when known"
+    )
+    n_pulses: int = Field(default=10, ge=1, description="Pulses integrated per look")
+    required_snr_db: float = Field(default=13.0, description="Single-look detection SNR")
+
+
+class DetectabilityGrid(BaseModel):
+    """Echo SNR margin (dB above the required SNR) for a target of ``rcs_m2`` at each cell.
+
+    Rows run north to south, columns west to east. Positive margin means the radar is
+    estimated to detect the target there under the stated assumptions.
+    """
+
+    track_id: str | None
+    bounds: GridBounds
+    n: int
+    margin_db: list[list[float]]
+    detectable_fraction: float
+    radar: Position
+    eirp_dbm: float
+    freq_hz: float
+    rcs_m2: float
+    target_alt_m: float
+    target_alt_ref: Literal["agl", "msl"]
+    assumptions: RadarAssumptions
+
+
 # ---------------------------------------------------------------------- route exposure
 
 
@@ -427,6 +463,13 @@ class RouteExposureRequest(BaseModel):
         description="Tracks to score against; default is every geolocated radar track with "
         "an EIRP estimate",
     )
+    rcs_m2: float | None = Field(
+        default=None,
+        gt=0.0,
+        description="Target radar cross-section. When set, exposure means the radar is "
+        "estimated to detect the target (two-way budget) rather than merely illuminate it",
+    )
+    radar: RadarAssumptions = Field(default_factory=RadarAssumptions)
 
 
 class RouteSegment(BaseModel):
@@ -458,13 +501,17 @@ class RouteSample(BaseModel):
 
 
 class RouteExposure(BaseModel):
-    """Where along a route the platform is illuminated above threshold by geolocated emitters.
+    """Where along a route the platform is exposed to geolocated emitters.
 
-    This is a one-way illumination proxy: it says where the route lies inside an emitter's
-    footprint at the chosen altitude, not whether a particular radar would detect a
-    particular target, which needs the radar's receiver and the target's cross-section.
+    ``basis="illumination"`` is a one-way proxy: the route lies inside an emitter's
+    footprint at the chosen altitude. ``basis="detection"`` adds the target cross-section
+    and a two-way budget under stated radar assumptions: the radar is estimated to detect
+    the platform there.
     """
 
+    basis: Literal["illumination", "detection"] = "illumination"
+    rcs_m2: float | None = None
+    radar: RadarAssumptions | None = None
     length_m: float
     duration_s: float
     threshold_dbm: float

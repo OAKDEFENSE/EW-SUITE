@@ -25,6 +25,7 @@ from .models import (
     RouteSegment,
 )
 from .propagation import PropagationModel
+from .radar import echo_snr_db
 from .tracker import ASSUMED_EMITTER_AGL_M
 
 RADAR_CLASSES = {
@@ -98,6 +99,7 @@ def route_exposure(
     else:
         rx_alt = np.full(lats.shape, req.alt_m)
     threshold = req.threshold_dbm if req.threshold_dbm is not None else default_threshold_dbm
+    detection = req.rcs_m2 is not None
 
     if req.track_ids is None:
         chosen = [t for t in tracks if t.classification.emitter_class in RADAR_CLASSES]
@@ -116,17 +118,41 @@ def route_exposure(
     for t in scored:
         assert t.geo is not None and t.est_eirp_dbm is not None
         tx_alt = propagation.msl(t.geo.position.lat, t.geo.position.lon, ASSUMED_EMITTER_AGL_M)
-        power = propagation.received_power_grid(
-            t.geo.position.lat,
-            t.geo.position.lon,
-            tx_alt,
-            t.est_eirp_dbm,
-            t.freq_hz,
-            lats,
-            lons,
-            rx_alt,
-        )
-        exposed = power >= threshold
+        if detection:
+            assert req.rcs_m2 is not None
+            assumptions = req.radar
+            if t.pulse is not None and t.pulse.pw_us > 0 and req.radar.bandwidth_hz == 1e6:
+                assumptions = req.radar.model_copy(update={"bandwidth_hz": 1e6 / t.pulse.pw_us})
+            # Score as SNR margin so "power" and the threshold share one scale.
+            power = (
+                echo_snr_db(
+                    propagation,
+                    t.geo.position.lat,
+                    t.geo.position.lon,
+                    tx_alt,
+                    t.est_eirp_dbm,
+                    t.freq_hz,
+                    lats,
+                    lons,
+                    rx_alt,
+                    req.rcs_m2,
+                    assumptions,
+                )
+                - assumptions.required_snr_db
+            )
+            exposed = power >= 0.0
+        else:
+            power = propagation.received_power_grid(
+                t.geo.position.lat,
+                t.geo.position.lon,
+                tx_alt,
+                t.est_eirp_dbm,
+                t.freq_hz,
+                lats,
+                lons,
+                rx_alt,
+            )
+            exposed = power >= threshold
         exposed_m = float(spacing[exposed].sum())
         fraction = exposed_m / length if length > 0 else 0.0
         for i in np.flatnonzero(exposed):
@@ -163,9 +189,12 @@ def route_exposure(
         for i in range(lats.size)
     ]
     return RouteExposure(
+        basis="detection" if detection else "illumination",
+        rcs_m2=req.rcs_m2,
+        radar=req.radar if detection else None,
         length_m=length,
         duration_s=length / speed,
-        threshold_dbm=threshold,
+        threshold_dbm=0.0 if detection else threshold,
         alt_m=req.alt_m,
         alt_ref=req.alt_ref,
         exposed_fraction=exposed_total_m / length if length > 0 else 0.0,

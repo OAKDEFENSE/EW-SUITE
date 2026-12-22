@@ -258,6 +258,31 @@ export interface EngineState {
   df: DfSetup | null;
 }
 
+/** What the ESM picture does not know about a radar's receiver, stated explicitly. */
+export interface RadarAssumptions {
+  rx_gain_dbi: number;
+  noise_figure_db: number;
+  bandwidth_hz: number;
+  n_pulses: number;
+  required_snr_db: number;
+}
+
+/** Echo SNR margin (dB) for a target of rcs_m2 per cell. Rows north to south, columns west to east. */
+export interface DetectabilityGrid {
+  track_id: string | null;
+  bounds: GridBounds;
+  n: number;
+  margin_db: number[][];
+  detectable_fraction: number;
+  radar: Position;
+  eirp_dbm: number;
+  freq_hz: number;
+  rcs_m2: number;
+  target_alt_m: number;
+  target_alt_ref: AltitudeRef;
+  assumptions: RadarAssumptions;
+}
+
 export interface RouteExposureRequest {
   waypoints: [number, number][];
   alt_m?: number;
@@ -266,6 +291,8 @@ export interface RouteExposureRequest {
   step_m?: number;
   threshold_dbm?: number | null;
   track_ids?: string[] | null;
+  rcs_m2?: number | null;
+  radar?: Partial<RadarAssumptions>;
 }
 
 export interface RouteSegment {
@@ -298,6 +325,9 @@ export interface RouteSample {
 
 /** One-way illumination proxy: where the route lies inside located emitters' footprints. */
 export interface RouteExposure {
+  basis: "illumination" | "detection";
+  rcs_m2: number | null;
+  radar: RadarAssumptions | null;
   length_m: number;
   duration_s: number;
   threshold_dbm: number;

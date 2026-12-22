@@ -32,11 +32,13 @@ from .models import (
     BlueNetwork,
     CoverageGrid,
     CoverageRequest,
+    DetectabilityGrid,
     EmitterTrack,
     EngineState,
     GridBounds,
     LinkStatus,
     NodeInfo,
+    RadarAssumptions,
     ReceiverConfig,
     RecordingInfo,
     RecordingStatus,
@@ -411,6 +413,47 @@ def create_app() -> FastAPI:
         try:
             grid = engine().track_coverage(
                 track_id, rx_alt_m=rx_alt_m, rx_alt_ref=rx_alt_ref, radius_km=radius_km, n=n
+            )
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail="track not found") from exc
+        if grid is None:
+            raise HTTPException(status_code=409, detail="track has no geolocation fix yet")
+        return grid
+
+    @app.get("/api/tracks/{track_id}/detectability", response_model=DetectabilityGrid)
+    def track_detectability(
+        track_id: str,
+        rcs_m2: float = Query(default=1.0, gt=0.0, le=1e5),
+        target_alt_m: float | None = Query(default=None, ge=0),
+        target_alt_ref: str = Query(default="agl", pattern="^(agl|msl)$"),
+        radius_km: float = Query(default=60.0, gt=1.0, le=300.0),
+        n: int = Query(default=80, ge=10, le=120),
+        rx_gain_dbi: float | None = Query(default=None),
+        noise_figure_db: float | None = Query(default=None, ge=0),
+        bandwidth_hz: float | None = Query(default=None, gt=0),
+        n_pulses: int | None = Query(default=None, ge=1),
+        required_snr_db: float | None = Query(default=None),
+    ) -> DetectabilityGrid:
+        overrides = {
+            k: v
+            for k, v in {
+                "rx_gain_dbi": rx_gain_dbi,
+                "noise_figure_db": noise_figure_db,
+                "bandwidth_hz": bandwidth_hz,
+                "n_pulses": n_pulses,
+                "required_snr_db": required_snr_db,
+            }.items()
+            if v is not None
+        }
+        try:
+            grid = engine().track_detectability(
+                track_id,
+                rcs_m2=rcs_m2,
+                target_alt_m=target_alt_m,
+                target_alt_ref=target_alt_ref,
+                radius_km=radius_km,
+                n=n,
+                assumptions=RadarAssumptions(**overrides) if overrides else None,
             )
         except KeyError as exc:
             raise HTTPException(status_code=404, detail="track not found") from exc

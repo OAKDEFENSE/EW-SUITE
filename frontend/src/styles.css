@@ -137,7 +137,7 @@ tr.selected td { background: rgba(120, 180, 255, 0.08); }
 .map-controls select { font-size: 11px; padding: 2px 4px; }
 .terrain-overlay { image-rendering: auto; }
 .coverage-overlay { image-rendering: auto; mix-blend-mode: screen; }
-.coverage-legend {
+.coverage-legend { pointer-events: none;
   position: absolute; left: 10px; bottom: 28px; z-index: 500; padding: 6px 8px;
   background: rgba(14, 20, 28, 0.85); border: 1px solid var(--line); border-radius: 3px; font-size: 11px;
 }
@@ -233,6 +233,7 @@ tbody tr.threat-row-high td:first-child, tbody tr.threat-row-critical td:first-c
 .blue-link { }
 .relay-overlay { image-rendering: auto; }
 .relay-legend { left: auto; right: 10px; }
+.detect-legend { left: auto; right: 10px; bottom: 90px; max-width: 360px; }
 .route-legend { bottom: auto; top: 10px; left: 50px; max-width: 520px; }
 .relay-ramp { height: 8px; width: 160px; border-radius: 2px; background: linear-gradient(90deg, rgb(200,50,40) 0 30%, rgb(225,180,60) 30% 50%, rgb(120,200,120) 50%, rgb(30,170,90)); }
 .alert-link .kind { color: var(--medium); }

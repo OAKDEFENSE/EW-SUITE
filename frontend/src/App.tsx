@@ -15,6 +15,7 @@ import { api } from "./lib/api";
 import { StreamClient, streamUrl } from "./lib/stream";
 import type {
   CoverageGrid,
+  DetectabilityGrid,
   ReceiverConfig,
   RecordingStatus,
   RelayGrid,
@@ -32,6 +33,10 @@ export function App() {
   const [rxAltitude, setRxAltitude] = useState<RxAltitudeOption>("ownship");
   const [coverage, setCoverage] = useState<CoverageGrid | null>(null);
   const [coverageBusy, setCoverageBusy] = useState(false);
+  const [detectEnabled, setDetectEnabled] = useState(false);
+  const [rcsM2, setRcsM2] = useState(1);
+  const [detect, setDetect] = useState<DetectabilityGrid | null>(null);
+  const [detectBusy, setDetectBusy] = useState(false);
   const [relayLinkId, setRelayLinkId] = useState<string | null>(null);
   const [relay, setRelay] = useState<RelayGrid | null>(null);
   const [relayBusy, setRelayBusy] = useState(false);
@@ -226,6 +231,38 @@ export function App() {
     };
   }, [coverageEnabled, selectedId, coverageAvailable, rxAltitude]);
 
+  // Detectability raster: where the selected radar is estimated to detect a target of rcsM2.
+  useEffect(() => {
+    if (!detectEnabled || !selectedId || !coverageAvailable) {
+      setDetect(null);
+      return;
+    }
+    let cancelled = false;
+    const load = () => {
+      setDetectBusy(true);
+      const opts =
+        rxAltitude === "ownship"
+          ? {}
+          : { targetAltM: rxAltitude === "agl50" ? 50 : 500, targetAltRef: "agl" as const };
+      api
+        .trackDetectability(selectedId, { ...opts, rcsM2, n: 90, radiusKm: 60 })
+        .then((g) => {
+          if (!cancelled) {
+            setDetect(g);
+            setError(null);
+          }
+        })
+        .catch((e) => !cancelled && setError(String(e)))
+        .finally(() => !cancelled && setDetectBusy(false));
+    };
+    load();
+    const timer = window.setInterval(load, 15_000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [detectEnabled, selectedId, coverageAvailable, rxAltitude, rcsM2]);
+
   return (
     <div className="app">
       <StatusBar
@@ -301,6 +338,12 @@ export function App() {
             onToggleCoverage={() => setCoverageEnabled((v) => !v)}
             rxAltitude={rxAltitude}
             onRxAltitude={setRxAltitude}
+            detect={detect}
+            detectEnabled={detectEnabled}
+            detectBusy={detectBusy}
+            onToggleDetect={() => setDetectEnabled((v) => !v)}
+            rcsM2={rcsM2}
+            onRcs={setRcsM2}
             blue={engine?.blue ?? null}
             links={engine?.links ?? []}
             relay={relay}

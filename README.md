@@ -83,6 +83,12 @@ docker compose up --build       # console on http://localhost:8080
 - **Signal library as data**: 17 notional entries ship as JSON; operators load their own
   with `EW_LIBRARY=/path.json` or import and export from the console at runtime, with
   schema and consistency validation. Format in `backend/library/README.md`.
+- **Radar detectability**: for a geolocated radar, a two-way link budget with a chosen target
+  cross-section gives the echo SNR margin at every point, drawn as a *Detect* overlay beside
+  the one-way coverage map. The radar receiver is unknown to ESM, so gain, noise figure,
+  bandwidth (1 / pulse width when measured), integrated pulses and required SNR are stated
+  assumptions, echoed in the result and shown in the legend. The route tool can score on the
+  same basis by giving it a cross-section.
 - **Route exposure**: press *Route* and click waypoints on the map. The route is sampled
   every 500 m and scored against every geolocated radar with an EIRP estimate using the same
   terrain-aware propagation as the coverage map: exposed legs draw red, and the panel gives
@@ -159,6 +165,7 @@ docker compose up --build       # console on http://localhost:8080
 | GET / PUT | `/api/blue` | Blue-force network (nodes and links); PUT replaces it |
 | GET | `/api/links` | Current link budgets and states |
 | GET | `/api/links/{id}/relay-grid` | Two-hop margin raster for candidate relay sites |
+| GET | `/api/tracks/{id}/detectability` | Echo SNR margin raster for a target of `rcs_m2` under stated radar assumptions |
 | POST | `/api/routes/exposure` | Score a planned route (waypoints, altitude, speed) against located emitters |
 | GET | `/api/export/kmz` | KMZ of the current picture; `coverage_track=<id>` adds a coverage overlay |
 | GET | `/api/recording`, POST `/api/recording/start`, `/api/recording/stop` | Recorder status and control |
@@ -202,8 +209,6 @@ backend with `EW_TERRAIN=hgt:/path/to/tiles`. Missing tiles read as sea level.
 
 ## Roadmap
 
-- Radar detectability layer: two-way link budget with target radar cross-section on top of
-  the exposure footprint.
 - Hardware receiver adapter (SoapySDR / vendor ESM API) implementing the
   `acquire()` contract.
 - Multi-platform bearing fusion and TDOA geolocation.

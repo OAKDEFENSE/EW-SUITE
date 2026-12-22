@@ -1,6 +1,7 @@
 import type {
   AltitudeRef,
   CoverageGrid,
+  DetectabilityGrid,
   EngineState,
   GridBounds,
   ReceiverConfig,
@@ -92,6 +93,21 @@ export const api = {
     request<TerrainGrid>(
       `/api/terrain/grid?south=${b.south}&west=${b.west}&north=${b.north}&east=${b.east}&n=${n}`,
     ),
+  trackDetectability: (
+    trackId: string,
+    opts: { rcsM2?: number; targetAltM?: number; targetAltRef?: AltitudeRef; radiusKm?: number; n?: number } = {},
+  ) => {
+    const q = new URLSearchParams();
+    if (opts.rcsM2 !== undefined) q.set("rcs_m2", String(opts.rcsM2));
+    if (opts.targetAltM !== undefined) q.set("target_alt_m", String(opts.targetAltM));
+    if (opts.targetAltRef) q.set("target_alt_ref", opts.targetAltRef);
+    if (opts.radiusKm) q.set("radius_km", String(opts.radiusKm));
+    if (opts.n) q.set("n", String(opts.n));
+    const qs = q.toString();
+    return request<DetectabilityGrid>(
+      `/api/tracks/${encodeURIComponent(trackId)}/detectability${qs ? `?${qs}` : ""}`,
+    );
+  },
   trackCoverage: (
     trackId: string,
     opts: { rxAltM?: number; rxAltRef?: AltitudeRef; radiusKm?: number; n?: number } = {},

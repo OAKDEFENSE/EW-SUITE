@@ -20,6 +20,7 @@ from .models import (
     ClockSource,
     CoverageGrid,
     CoverageRequest,
+    DetectabilityGrid,
     EmitterTrack,
     EngineState,
     GridBounds,
@@ -27,6 +28,7 @@ from .models import (
     LinkStatus,
     NodeInfo,
     Position,
+    RadarAssumptions,
     ReceiverConfig,
     RelayGrid,
     RouteExposure,
@@ -39,6 +41,7 @@ from .models import (
     ThreatLevel,
 )
 from .propagation import PropagationModel
+from .radar import detectability_grid
 from .scenarios import ScenarioDoc, scenario_from_doc
 from .simulation import RfEnvironment, Scenario, build_scenarios
 from .terrain import Terrain, load_terrain
@@ -345,6 +348,47 @@ class Engine:
             threshold_dbm=threshold,
         )
         return self.coverage(req)
+
+    def track_detectability(
+        self,
+        track_id: str,
+        *,
+        rcs_m2: float = 1.0,
+        target_alt_m: float | None = None,
+        target_alt_ref: str = "agl",
+        radius_km: float = 60.0,
+        n: int = 80,
+        assumptions: RadarAssumptions | None = None,
+    ) -> DetectabilityGrid | None:
+        """Where a geolocated radar track is estimated to detect a target of ``rcs_m2``.
+        ``None`` without a fix. The receiver bandwidth defaults to 1 / pulse width."""
+        t = self.tracker.get(track_id)
+        if t is None:
+            raise KeyError(track_id)
+        if t.geo is None or t.est_eirp_dbm is None:
+            return None
+        a = assumptions or RadarAssumptions()
+        if assumptions is None and t.pulse is not None and t.pulse.pw_us > 0:
+            a = a.model_copy(update={"bandwidth_hz": 1e6 / t.pulse.pw_us})
+        if target_alt_m is None:
+            target_alt_m, target_alt_ref = self.env.ownship().position.alt_m, "msl"
+        return detectability_grid(
+            self.propagation,
+            lat=t.geo.position.lat,
+            lon=t.geo.position.lon,
+            tx_alt_msl=self.propagation.msl(
+                t.geo.position.lat, t.geo.position.lon, ASSUMED_EMITTER_AGL_M
+            ),
+            eirp_dbm=t.est_eirp_dbm,
+            freq_hz=t.freq_hz,
+            rcs_m2=rcs_m2,
+            target_alt_m=target_alt_m,
+            target_alt_ref=target_alt_ref,
+            radius_km=radius_km,
+            n=n,
+            assumptions=a,
+            track_id=t.id,
+        )
 
     def route_exposure(self, req: RouteExposureRequest) -> RouteExposure:
         """Score a planned route against the geolocated emitters in the current picture."""

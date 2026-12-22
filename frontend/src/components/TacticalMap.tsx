@@ -4,7 +4,7 @@ import { api } from "../lib/api";
 import { destination } from "../lib/geo";
 import { formatBearing, formatDistance, formatFreq } from "../lib/format";
 import { coverageColor, gridToDataUrl, marginColor, terrainColor } from "../lib/raster";
-import type { RouteExposure } from "../lib/types";
+import type { DetectabilityGrid, RouteExposure } from "../lib/types";
 import type {
   BlueNetwork,
   CoverageGrid,
@@ -37,6 +37,12 @@ interface Props {
   onToggleCoverage: () => void;
   rxAltitude: RxAltitudeOption;
   onRxAltitude: (o: RxAltitudeOption) => void;
+  detect: DetectabilityGrid | null;
+  detectEnabled: boolean;
+  detectBusy: boolean;
+  onToggleDetect: () => void;
+  rcsM2: number;
+  onRcs: (v: number) => void;
   blue: BlueNetwork | null;
   links: LinkStatus[];
   relay: RelayGrid | null;
@@ -87,6 +93,12 @@ export function TacticalMap({
   onToggleCoverage,
   rxAltitude,
   onRxAltitude,
+  detect,
+  detectEnabled,
+  detectBusy,
+  onToggleDetect,
+  rcsM2,
+  onRcs,
   blue,
   links,
   relay,
@@ -96,6 +108,8 @@ export function TacticalMap({
   const terrainLayer = useRef<L.ImageOverlay | null>(null);
   const coverageLayer = useRef<L.ImageOverlay | null>(null);
   const relayLayer = useRef<L.ImageOverlay | null>(null);
+  const detectLayer = useRef<L.ImageOverlay | null>(null);
+  const [routeRcs, setRouteRcs] = useState<number | null>(null);
   const relayBest = useRef<L.CircleMarker | null>(null);
   const blueNodes = useRef<Map<string, L.Marker>>(new Map());
   const linkLines = useRef<Map<string, L.Polyline>>(new Map());
@@ -154,7 +168,7 @@ export function TacticalMap({
     let cancelled = false;
     const load = () =>
       api
-        .routeExposure({ waypoints: routePts, alt_m: routeAlt, alt_ref: "agl", step_m: 500 })
+        .routeExposure({ waypoints: routePts, alt_m: routeAlt, alt_ref: "agl", step_m: 500, rcs_m2: routeRcs })
         .then((r) => {
           if (!cancelled) {
             setExposure(r);
@@ -168,7 +182,7 @@ export function TacticalMap({
       cancelled = true;
       window.clearInterval(timer);
     };
-  }, [routePts, routeAlt]);
+  }, [routePts, routeAlt, routeRcs]);
 
   // Draw the route: waypoint dots plus each sampled leg coloured by exposure.
   useEffect(() => {
@@ -270,6 +284,24 @@ export function TacticalMap({
       className: "coverage-overlay",
     }).addTo(map);
   }, [coverage, coverageEnabled]);
+
+  // Detectability raster: echo SNR margin for the chosen cross-section.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    if (detectLayer.current) {
+      map.removeLayer(detectLayer.current);
+      detectLayer.current = null;
+    }
+    if (!detect || !detectEnabled) return;
+    const url = gridToDataUrl(detect.margin_db, marginColor);
+    if (!url) return;
+    detectLayer.current = L.imageOverlay(url, toLeafletBounds(detect.bounds), {
+      opacity: 0.8,
+      interactive: false,
+      className: "coverage-overlay",
+    }).addTo(map);
+  }, [detect, detectEnabled]);
 
   // Relay-site raster.
   useEffect(() => {
@@ -495,11 +527,31 @@ export function TacticalMap({
           >
             {coverageBusy ? "Coverage…" : "Coverage"}
           </button>
+          <button
+            type="button"
+            className={detectEnabled ? "active" : ""}
+            disabled={!coverageAvailable && !detectEnabled}
+            onClick={onToggleDetect}
+            title={
+              coverageAvailable
+                ? "Where the selected radar is estimated to detect a target of the chosen cross-section"
+                : "Select a geolocated radar to estimate its detection footprint"
+            }
+          >
+            {detectBusy ? "Detect…" : "Detect"}
+          </button>
+          <select value={rcsM2} onChange={(e) => onRcs(Number(e.target.value))} disabled={!detectEnabled} title="Target radar cross-section">
+            {[0.01, 0.1, 1, 10, 100].map((v) => (
+              <option key={v} value={v}>
+                {v} m²
+              </option>
+            ))}
+          </select>
           <select
             value={rxAltitude}
             onChange={(e) => onRxAltitude(e.target.value as RxAltitudeOption)}
-            disabled={!coverageEnabled}
-            title="Receiver altitude for the coverage map"
+            disabled={!coverageEnabled && !detectEnabled}
+            title="Receiver or target altitude for the coverage and detectability maps"
           >
             {(Object.keys(RX_ALTITUDE_LABEL) as RxAltitudeOption[]).map((k) => (
               <option key={k} value={k}>
@@ -517,6 +569,18 @@ export function TacticalMap({
           </button>
           {routePts.length > 0 && (
             <>
+              <select
+                value={routeRcs ?? "illum"}
+                onChange={(e) => setRouteRcs(e.target.value === "illum" ? null : Number(e.target.value))}
+                title="Score the route by one-way illumination or by estimated detection of a target cross-section"
+              >
+                <option value="illum">illumination</option>
+                {[0.01, 0.1, 1, 10, 100].map((v) => (
+                  <option key={v} value={v}>
+                    detect {v} m²
+                  </option>
+                ))}
+              </select>
               <select value={routeAlt} onChange={(e) => setRouteAlt(Number(e.target.value))} title="Route altitude above ground">
                 {[100, 300, 1000, 3000].map((a) => (
                   <option key={a} value={a}>
@@ -550,6 +614,23 @@ export function TacticalMap({
               {coverage.rx_alt_ref === "msl" ? `${coverage.rx_alt_m.toFixed(0)} m MSL` : `${coverage.rx_alt_m.toFixed(0)} m AGL`}
               {" · "}
               {(coverage.covered_fraction * 100).toFixed(0)}% of area
+            </div>
+          </div>
+        )}
+        {detectEnabled && detect && (
+          <div className="coverage-legend detect-legend">
+            <div className="relay-ramp" />
+            <div className="coverage-ticks">
+              <span>no detect</span>
+              <span>margin 0</span>
+              <span>+20 dB</span>
+            </div>
+            <div className="dim small">
+              {detect.track_id} detects {detect.rcs_m2} m² at{" "}
+              {detect.target_alt_ref === "msl" ? `${detect.target_alt_m.toFixed(0)} m MSL` : `${detect.target_alt_m.toFixed(0)} m AGL`} over{" "}
+              {(detect.detectable_fraction * 100).toFixed(0)}% of area · assumes rx {detect.assumptions.rx_gain_dbi} dBi, NF{" "}
+              {detect.assumptions.noise_figure_db} dB, {formatFreq(detect.assumptions.bandwidth_hz)} bw, {detect.assumptions.n_pulses} pulses, SNR{" "}
+              {detect.assumptions.required_snr_db} dB
             </div>
           </div>
         )}
@@ -587,8 +668,9 @@ export function TacticalMap({
                   {exposure.skipped_tracks.length > 0 && ` · no fix: ${exposure.skipped_tracks.join(", ")}`}
                 </div>
                 <div className="dim small">
-                  Illumination above {exposure.threshold_dbm.toFixed(0)} dBm at {exposure.alt_m.toFixed(0)} m AGL. One-way
-                  footprint, not a detection calculation.
+                  {exposure.basis === "detection" && exposure.radar
+                    ? `Estimated detection of ${exposure.rcs_m2} m² at ${exposure.alt_m.toFixed(0)} m AGL, assuming rx gain ${exposure.radar.rx_gain_dbi} dBi, NF ${exposure.radar.noise_figure_db} dB, ${exposure.radar.n_pulses} pulses, SNR ${exposure.radar.required_snr_db} dB.`
+                    : `Illumination above ${exposure.threshold_dbm.toFixed(0)} dBm at ${exposure.alt_m.toFixed(0)} m AGL. One-way footprint, not a detection calculation.`}
                 </div>
               </>
             ) : (
