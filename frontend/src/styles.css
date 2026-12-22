@@ -233,6 +233,7 @@ tbody tr.threat-row-high td:first-child, tbody tr.threat-row-critical td:first-c
 .blue-link { }
 .relay-overlay { image-rendering: auto; }
 .relay-legend { left: auto; right: 10px; }
+.route-legend { bottom: auto; top: 10px; left: 50px; max-width: 520px; }
 .relay-ramp { height: 8px; width: 160px; border-radius: 2px; background: linear-gradient(90deg, rgb(200,50,40) 0 30%, rgb(225,180,60) 30% 50%, rgb(120,200,120) 50%, rgb(30,170,90)); }
 .alert-link .kind { color: var(--medium); }
 .alert-link.sev-high .kind, .alert-link.sev-high .msg { color: var(--high); font-weight: 600; }

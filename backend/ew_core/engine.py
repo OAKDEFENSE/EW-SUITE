@@ -10,6 +10,7 @@ import numpy as np
 
 from .detector import detect, fuse_descriptors
 from .eventlog import EventLog
+from .exposure import route_exposure
 from .library import DEFAULT_LIBRARY
 from .links import LinkBudget
 from .models import (
@@ -28,6 +29,8 @@ from .models import (
     Position,
     ReceiverConfig,
     RelayGrid,
+    RouteExposure,
+    RouteExposureRequest,
     ScenarioInfo,
     SignalLibraryEntry,
     SpectrumFrame,
@@ -342,6 +345,11 @@ class Engine:
             threshold_dbm=threshold,
         )
         return self.coverage(req)
+
+    def route_exposure(self, req: RouteExposureRequest) -> RouteExposure:
+        """Score a planned route against the geolocated emitters in the current picture."""
+        threshold = self.spectrum.noise_floor_dbm + self.receiver.detection_threshold_db
+        return route_exposure(req, self.tracker.tracks, self.propagation, threshold)
 
     # -------------------------------------------------------------- state
     @property

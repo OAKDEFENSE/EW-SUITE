@@ -406,6 +406,81 @@ class EngineState(BaseModel):
     df: DfSetup | None = Field(default=None, description="DF channel configuration")
 
 
+# ---------------------------------------------------------------------- route exposure
+
+
+class RouteExposureRequest(BaseModel):
+    """A planned route to score against the emitters the ESM picture has geolocated."""
+
+    waypoints: list[tuple[float, float]] = Field(min_length=2, description="[lat, lon] pairs")
+    alt_m: float = Field(default=300.0, ge=0.0)
+    alt_ref: Literal["agl", "msl"] = "agl"
+    speed_kt: float = Field(default=120.0, gt=0.0)
+    step_m: float = Field(default=500.0, ge=50.0, le=10_000.0, description="Sample spacing")
+    threshold_dbm: float | None = Field(
+        default=None,
+        description="Illumination level counted as exposure; default is the receiver's own "
+        "detection threshold above the noise floor",
+    )
+    track_ids: list[str] | None = Field(
+        default=None,
+        description="Tracks to score against; default is every geolocated radar track with "
+        "an EIRP estimate",
+    )
+
+
+class RouteSegment(BaseModel):
+    start_m: float
+    end_m: float
+    peak_dbm: float
+
+
+class EmitterExposure(BaseModel):
+    track_id: str
+    name: str
+    emitter_class: EmitterClass
+    threat: ThreatLevel
+    exposed_fraction: float = Field(ge=0.0, le=1.0)
+    exposed_m: float
+    exposed_s: float
+    first_exposed_m: float | None
+    peak_dbm: float | None
+    segments: list[RouteSegment]
+
+
+class RouteSample(BaseModel):
+    lat: float
+    lon: float
+    along_m: float
+    time_s: float
+    max_dbm: float | None = Field(description="Strongest illumination from any scored emitter")
+    exposed_by: list[str]
+
+
+class RouteExposure(BaseModel):
+    """Where along a route the platform is illuminated above threshold by geolocated emitters.
+
+    This is a one-way illumination proxy: it says where the route lies inside an emitter's
+    footprint at the chosen altitude, not whether a particular radar would detect a
+    particular target, which needs the radar's receiver and the target's cross-section.
+    """
+
+    length_m: float
+    duration_s: float
+    threshold_dbm: float
+    alt_m: float
+    alt_ref: Literal["agl", "msl"]
+    exposed_fraction: float
+    exposed_s: float
+    score: float = Field(
+        ge=0.0, description="Sum over emitters of exposed fraction weighted by threat rank"
+    )
+    emitters: list[EmitterExposure]
+    samples: list[RouteSample]
+    scored_tracks: int
+    skipped_tracks: list[str] = Field(description="Requested tracks without a usable fix")
+
+
 class TerrainInfo(BaseModel):
     model: str
     description: str

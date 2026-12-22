@@ -4,6 +4,7 @@ import { api } from "../lib/api";
 import { destination } from "../lib/geo";
 import { formatBearing, formatDistance, formatFreq } from "../lib/format";
 import { coverageColor, gridToDataUrl, marginColor, terrainColor } from "../lib/raster";
+import type { RouteExposure } from "../lib/types";
 import type {
   BlueNetwork,
   CoverageGrid,
@@ -108,6 +109,15 @@ export function TacticalMap({
   const centred = useRef(false);
   const onSelectRef = useRef(onSelect);
   onSelectRef.current = onSelect;
+  // Planned-route exposure tool: click waypoints, the route is scored against located emitters.
+  const [routeMode, setRouteMode] = useState(false);
+  const [routePts, setRoutePts] = useState<[number, number][]>([]);
+  const [routeAlt, setRouteAlt] = useState(300);
+  const [exposure, setExposure] = useState<RouteExposure | null>(null);
+  const [exposureError, setExposureError] = useState<string | null>(null);
+  const routeModeRef = useRef(routeMode);
+  routeModeRef.current = routeMode;
+  const routeLayer = useRef<L.LayerGroup | null>(null);
 
   useEffect(() => {
     if (!divRef.current || mapRef.current) return;
@@ -119,7 +129,14 @@ export function TacticalMap({
     });
     L.tileLayer(TILE_URL, { attribution: TILE_ATTR, maxZoom: 18, className: "tiles" }).addTo(map);
     L.control.scale({ imperial: false }).addTo(map);
-    map.on("click", () => onSelectRef.current(null));
+    map.on("click", (e: L.LeafletMouseEvent) => {
+      if (routeModeRef.current) {
+        setRoutePts((pts) => [...pts, [e.latlng.lat, e.latlng.lng]]);
+        return;
+      }
+      onSelectRef.current(null);
+    });
+    routeLayer.current = L.layerGroup().addTo(map);
     trailRef.current = L.polyline([], { color: "#9ad7ff", weight: 1.5, opacity: 0.6 }).addTo(map);
     mapRef.current = map;
     return () => {
@@ -127,6 +144,57 @@ export function TacticalMap({
       mapRef.current = null;
     };
   }, []);
+
+  // Score the route whenever it changes and every 15 s while the picture moves.
+  useEffect(() => {
+    if (routePts.length < 2) {
+      setExposure(null);
+      return;
+    }
+    let cancelled = false;
+    const load = () =>
+      api
+        .routeExposure({ waypoints: routePts, alt_m: routeAlt, alt_ref: "agl", step_m: 500 })
+        .then((r) => {
+          if (!cancelled) {
+            setExposure(r);
+            setExposureError(null);
+          }
+        })
+        .catch((e) => !cancelled && setExposureError(String(e)));
+    load();
+    const timer = window.setInterval(load, 15_000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [routePts, routeAlt]);
+
+  // Draw the route: waypoint dots plus each sampled leg coloured by exposure.
+  useEffect(() => {
+    const group = routeLayer.current;
+    if (!group) return;
+    group.clearLayers();
+    if (routePts.length === 0) return;
+    for (const [lat, lon] of routePts) {
+      L.circleMarker([lat, lon], { radius: 4, color: "#ffd27f", weight: 2, fillOpacity: 0.9 }).addTo(group);
+    }
+    if (exposure && exposure.samples.length > 1) {
+      const s = exposure.samples;
+      for (let i = 1; i < s.length; i++) {
+        const exposed = s[i].exposed_by.length > 0 || s[i - 1].exposed_by.length > 0;
+        L.polyline(
+          [
+            [s[i - 1].lat, s[i - 1].lon],
+            [s[i].lat, s[i].lon],
+          ],
+          { color: exposed ? THREAT_COLOR.high : THREAT_COLOR.low, weight: 4, opacity: 0.9 },
+        ).addTo(group);
+      }
+    } else {
+      L.polyline(routePts, { color: "#ffd27f", weight: 2, dashArray: "4 6" }).addTo(group);
+    }
+  }, [routePts, exposure]);
 
   // Terrain raster: fetched for the visible bounds, refreshed when the view settles.
   useEffect(() => {
@@ -439,6 +507,28 @@ export function TacticalMap({
               </option>
             ))}
           </select>
+          <button
+            type="button"
+            className={routeMode ? "active" : ""}
+            onClick={() => setRouteMode((v) => !v)}
+            title="Click the map to add waypoints; the route is scored against located radars"
+          >
+            Route
+          </button>
+          {routePts.length > 0 && (
+            <>
+              <select value={routeAlt} onChange={(e) => setRouteAlt(Number(e.target.value))} title="Route altitude above ground">
+                {[100, 300, 1000, 3000].map((a) => (
+                  <option key={a} value={a}>
+                    {a} m AGL
+                  </option>
+                ))}
+              </select>
+              <button type="button" onClick={() => setRoutePts([])} title="Remove the planned route">
+                Clear
+              </button>
+            </>
+          )}
         </div>
         <span className="legend">
           <i style={{ background: THREAT_COLOR.high }} /> high <i style={{ background: THREAT_COLOR.medium }} /> medium{" "}
@@ -475,6 +565,36 @@ export function TacticalMap({
               Relay sites for {relay.link_id} at {relay.relay_alt_m.toFixed(0)} m {relay.relay_alt_ref.toUpperCase()} · best{" "}
               {relay.best_margin_db?.toFixed(0) ?? "—"} dB vs direct {relay.direct_margin_db.toFixed(0)} dB
             </div>
+          </div>
+        )}
+        {routePts.length > 0 && (
+          <div className="coverage-legend route-legend">
+            {exposure ? (
+              <>
+                <div>
+                  <b>Route</b> {formatDistance(exposure.length_m)} · {(exposure.duration_s / 60).toFixed(0)} min ·{" "}
+                  <span className={exposure.exposed_fraction > 0 ? "warn" : ""}>
+                    {(exposure.exposed_fraction * 100).toFixed(0)}% exposed
+                  </span>{" "}
+                  ({(exposure.exposed_s / 60).toFixed(1)} min)
+                </div>
+                <div className="dim small">
+                  {exposure.emitters.length === 0
+                    ? "No geolocated radar with an EIRP estimate to score against"
+                    : exposure.emitters
+                        .map((e) => `${e.track_id} ${e.threat} ${(e.exposed_fraction * 100).toFixed(0)}%`)
+                        .join(" · ")}
+                  {exposure.skipped_tracks.length > 0 && ` · no fix: ${exposure.skipped_tracks.join(", ")}`}
+                </div>
+                <div className="dim small">
+                  Illumination above {exposure.threshold_dbm.toFixed(0)} dBm at {exposure.alt_m.toFixed(0)} m AGL. One-way
+                  footprint, not a detection calculation.
+                </div>
+              </>
+            ) : (
+              <div className="dim small">{routePts.length < 2 ? "Click a second waypoint to score the route." : "Scoring…"}</div>
+            )}
+            {exposureError && <div className="warn small">{exposureError}</div>}
           </div>
         )}
         {terrainError && <div className="map-error">{terrainError}</div>}

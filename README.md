@@ -83,6 +83,11 @@ docker compose up --build       # console on http://localhost:8080
 - **Signal library as data**: 17 notional entries ship as JSON; operators load their own
   with `EW_LIBRARY=/path.json` or import and export from the console at runtime, with
   schema and consistency validation. Format in `backend/library/README.md`.
+- **Route exposure**: press *Route* and click waypoints on the map. The route is sampled
+  every 500 m and scored against every geolocated radar with an EIRP estimate using the same
+  terrain-aware propagation as the coverage map: exposed legs draw red, and the panel gives
+  the exposed fraction and time per emitter, threat-weighted. It is a one-way illumination
+  footprint, not a radar detection calculation, and the console says so.
 - **KMZ export**: one click on the map writes the current picture for Google Earth or ATAK:
   ownship, every track's fix, error circle and line of bearing coloured by threat, the blue
   network with link states, and the selected emitter's coverage raster as a ground overlay.
@@ -154,6 +159,7 @@ docker compose up --build       # console on http://localhost:8080
 | GET / PUT | `/api/blue` | Blue-force network (nodes and links); PUT replaces it |
 | GET | `/api/links` | Current link budgets and states |
 | GET | `/api/links/{id}/relay-grid` | Two-hop margin raster for candidate relay sites |
+| POST | `/api/routes/exposure` | Score a planned route (waypoints, altitude, speed) against located emitters |
 | GET | `/api/export/kmz` | KMZ of the current picture; `coverage_track=<id>` adds a coverage overlay |
 | GET | `/api/recording`, POST `/api/recording/start`, `/api/recording/stop` | Recorder status and control |
 | GET | `/api/recordings` | Recordings on the server with scenario, length, frame count |
@@ -196,7 +202,8 @@ backend with `EW_TERRAIN=hgt:/path/to/tiles`. Missing tiles read as sea level.
 
 ## Roadmap
 
-- Route exposure scoring against surveillance and fire control radar coverage.
+- Radar detectability layer: two-way link budget with target radar cross-section on top of
+  the exposure footprint.
 - Hardware receiver adapter (SoapySDR / vendor ESM API) implementing the
   `acquire()` contract.
 - Multi-platform bearing fusion and TDOA geolocation.

@@ -258,6 +258,60 @@ export interface EngineState {
   df: DfSetup | null;
 }
 
+export interface RouteExposureRequest {
+  waypoints: [number, number][];
+  alt_m?: number;
+  alt_ref?: AltitudeRef;
+  speed_kt?: number;
+  step_m?: number;
+  threshold_dbm?: number | null;
+  track_ids?: string[] | null;
+}
+
+export interface RouteSegment {
+  start_m: number;
+  end_m: number;
+  peak_dbm: number;
+}
+
+export interface EmitterExposure {
+  track_id: string;
+  name: string;
+  emitter_class: EmitterClass;
+  threat: ThreatLevel;
+  exposed_fraction: number;
+  exposed_m: number;
+  exposed_s: number;
+  first_exposed_m: number | null;
+  peak_dbm: number | null;
+  segments: RouteSegment[];
+}
+
+export interface RouteSample {
+  lat: number;
+  lon: number;
+  along_m: number;
+  time_s: number;
+  max_dbm: number | null;
+  exposed_by: string[];
+}
+
+/** One-way illumination proxy: where the route lies inside located emitters' footprints. */
+export interface RouteExposure {
+  length_m: number;
+  duration_s: number;
+  threshold_dbm: number;
+  alt_m: number;
+  alt_ref: AltitudeRef;
+  exposed_fraction: number;
+  exposed_s: number;
+  score: number;
+  emitters: EmitterExposure[];
+  samples: RouteSample[];
+  scored_tracks: number;
+  skipped_tracks: string[];
+}
+
 export interface TerrainInfo {
   model: string;
   description: string;

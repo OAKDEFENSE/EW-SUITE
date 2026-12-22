@@ -8,6 +8,8 @@ import type {
   RecordingStatus,
   RelayGrid,
   ReplayStatus,
+  RouteExposure,
+  RouteExposureRequest,
   ScenarioInfo,
   SignalLibraryEntry,
   TerrainGrid,
@@ -62,6 +64,8 @@ export const api = {
   setReceiver: (update: Partial<ReceiverConfig>) =>
     request<ReceiverConfig>("/api/receiver", { method: "PUT", body: JSON.stringify(update) }),
   terrain: () => request<TerrainInfo>("/api/terrain"),
+  routeExposure: (req: RouteExposureRequest) =>
+    request<RouteExposure>("/api/routes/exposure", { method: "POST", body: JSON.stringify(req) }),
   recording: () => request<RecordingStatus>("/api/recording"),
   startRecording: (name?: string) =>
     request<RecordingStatus>("/api/recording/start", {

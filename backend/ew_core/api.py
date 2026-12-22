@@ -42,6 +42,8 @@ from .models import (
     RecordingStatus,
     RelayGrid,
     ReplayStatus,
+    RouteExposure,
+    RouteExposureRequest,
     ScenarioInfo,
     SignalLibraryEntry,
     TerrainGrid,
@@ -424,6 +426,13 @@ def create_app() -> FastAPI:
     def set_blue(network: BlueNetwork) -> BlueNetwork:
         require_live()
         return engine().set_blue(network)
+
+    @app.post("/api/routes/exposure", response_model=RouteExposure)
+    def routes_exposure(req: RouteExposureRequest) -> RouteExposure:
+        for lat, lon in req.waypoints:
+            if not (-90 <= lat <= 90 and -180 <= lon <= 180):
+                raise HTTPException(status_code=422, detail="waypoint out of range")
+        return engine().route_exposure(req)
 
     @app.get("/api/export/kmz")
     def export_kmz(
