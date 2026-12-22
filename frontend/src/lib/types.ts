@@ -197,7 +197,22 @@ export interface RelayGrid {
 }
 
 /** Where a frame came from. Every frame is labelled so replay is never mistaken for live. */
-export type DataSource = "simulation" | "live" | "replay";
+export type DataSource = "simulation" | "live" | "replay" | "capture";
+
+/** A recorded multichannel I/Q capture being processed as the receiver source. */
+export interface CaptureInfo {
+  name: string;
+  fs: number;
+  centre_hz: number;
+  n_channels: number;
+  duration_s: number;
+  position_s: number;
+  looping: boolean;
+  ended: boolean;
+  geometry: string;
+  calibration_offset_db: number;
+  synthetic: boolean;
+}
 
 export interface ReplayStatus {
   name: string;
@@ -256,6 +271,7 @@ export interface EngineState {
   source: DataSource;
   replay: ReplayStatus | null;
   df: DfSetup | null;
+  capture: CaptureInfo | null;
 }
 
 /** What the ESM picture does not know about a radar's receiver, stated explicitly. */

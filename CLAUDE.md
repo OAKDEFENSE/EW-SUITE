@@ -27,7 +27,10 @@ pipeline (simulated receiver → detector → tracker/geolocation/classifier →
 - Blue-force link budgets live in `links.py`; interference comes only from geolocated
   tracks with an EIRP estimate (never from simulation truth), so the console reflects what
   the ESM picture actually knows.
-- Every state frame carries `source` (`simulation` | `live` | `replay`). Recording and
+- `capture.py` is the second receiver adapter: a recorded multichannel I/Q file behind the
+  same `acquire()` contract, labelled `capture`, with bearings from `df.py` on the recorded
+  channels. Keep it free of simulation truth.
+- Every state frame carries `source` (`simulation` | `live` | `replay` | `capture`). Recording and
   replay live in `recorder.py`; replayed frames are relabelled `replay` and the console
   shows a banner. Never emit recorded, generated or simulated data labelled `live`.
 - `evaluate.py` scores the pipeline against simulation truth (`SimEmitter.truth_class`,

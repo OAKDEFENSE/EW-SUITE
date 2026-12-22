@@ -3,7 +3,7 @@ import { AlertFeed } from "./components/AlertFeed";
 import { LibraryPanel } from "./components/LibraryPanel";
 import { LinksPanel } from "./components/LinksPanel";
 import { RecordingsPanel } from "./components/RecordingsPanel";
-import { ReplayBar } from "./components/ReplayBar";
+import { CaptureBar, ReplayBar } from "./components/ReplayBar";
 import { ScenarioPanel } from "./components/ScenarioPanel";
 import { SpectrumPanel } from "./components/SpectrumPanel";
 import { StatusBar } from "./components/StatusBar";
@@ -290,6 +290,7 @@ export function App() {
           replayActive={!!engine?.replay}
         />
       )}
+      {engine?.capture && !engine.replay && <CaptureBar capture={engine.capture} />}
       {engine?.replay && <ReplayBar replay={engine.replay} onControl={(c) => void controlReplay(c)} onStop={() => void stopReplay()} />}
       {showRecordings && (
         <RecordingsPanel

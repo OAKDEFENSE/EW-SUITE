@@ -17,6 +17,7 @@ from fastapi.responses import Response
 from pydantic import BaseModel
 
 from . import __version__
+from .capture import CaptureError, CaptureReceiver
 from .engine import Engine
 from .kmz import build_kmz
 from .library import (
@@ -38,6 +39,7 @@ from .models import (
     GridBounds,
     LinkStatus,
     NodeInfo,
+    Position,
     RadarAssumptions,
     ReceiverConfig,
     RecordingInfo,
@@ -191,8 +193,29 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     seed_env = os.environ.get("EW_SEED")
     library_path = os.environ.get("EW_LIBRARY")
     library = load_library_file(library_path) if library_path else None
+    capture = None
+    capture_path = os.environ.get("EW_CAPTURE")
+    if capture_path:
+        pos = [float(v) for v in os.environ.get("EW_CAPTURE_POSITION", "0,0,0,0").split(",")]
+        pos += [0.0] * (4 - len(pos))
+        try:
+            capture = CaptureReceiver(
+                capture_path,
+                fs=float(os.environ["EW_CAPTURE_FS"]),
+                centre_hz=float(os.environ["EW_CAPTURE_CENTRE_HZ"]),
+                geometry=os.environ.get("EW_CAPTURE_GEOM", "uca:5:half"),
+                position=Position(lat=pos[0], lon=pos[1], alt_m=pos[2]),
+                heading_deg=pos[3],
+                loop=os.environ.get("EW_CAPTURE_LOOP", "1") == "1",
+                calibration_offset_db=float(os.environ.get("EW_CAPTURE_OFFSET_DB", "0")),
+                synthetic=os.environ.get("EW_CAPTURE_SYNTHETIC", "0") == "1",
+            )
+        except (KeyError, ValueError, CaptureError) as exc:
+            raise RuntimeError(f"EW_CAPTURE: {exc}") from exc
+        log.info("capture source %s (%d channels)", capture_path, capture.n_ch)
     app.state.engine = Engine(
         scenario,
+        capture=capture,
         seed=int(seed_env) if seed_env else None,
         terrain=os.environ.get("EW_TERRAIN", "synthetic"),
         library=library,
@@ -359,6 +382,8 @@ def create_app() -> FastAPI:
             engine().load_scenario(name)
         except KeyError as exc:
             raise HTTPException(status_code=404, detail="unknown scenario") from exc
+        except RuntimeError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
         return engine().state()
 
     @app.get("/api/receiver", response_model=ReceiverConfig)

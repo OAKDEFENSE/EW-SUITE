@@ -8,6 +8,7 @@ from collections import deque
 
 import numpy as np
 
+from .capture import CaptureReceiver
 from .detector import detect, fuse_descriptors
 from .eventlog import EventLog
 from .exposure import route_exposure
@@ -67,6 +68,7 @@ class Engine:
         terrain: Terrain | str | None = None,
         node_id: str = "node-1",
         event_log: str | None = None,
+        capture: CaptureReceiver | None = None,
     ) -> None:
         self.library = library or DEFAULT_LIBRARY
         # The simulated receiver runs on a simulation clock; a real front end would report
@@ -89,8 +91,16 @@ class Engine:
         self._seed = seed
         self.time = start_time if start_time is not None else time.time()
         self.scenario_name = scenario
-        self.source = "simulation"  # the only receiver adapter today is the simulation
-        self.env = RfEnvironment(self.scenarios[scenario], seed=seed, terrain=self.terrain)
+        self.capture = capture
+        if capture is not None:
+            # Recorded samples processed live: the receiver is the capture, tuned to its band.
+            self.source = "capture"
+            self.env = capture  # type: ignore[assignment]
+            lo, hi = capture.band
+            self.receiver = ReceiverConfig(start_hz=lo, stop_hz=hi, n_bins=1024)
+        else:
+            self.source = "simulation"
+            self.env = RfEnvironment(self.scenarios[scenario], seed=seed, terrain=self.terrain)
         self.blue: BlueNetwork = self.env.scenario.blue_network.model_copy(deep=True)
         self.spectrum: SpectrumFrame = SpectrumFrame(
             time=self.time,
@@ -126,6 +136,8 @@ class Engine:
     def load_scenario(self, name: str) -> None:
         if name not in self.scenarios:
             raise KeyError(name)
+        if self.capture is not None:
+            raise RuntimeError("a capture is the receiver source; scenarios cannot be loaded")
         # Rebuild so a reloaded scenario starts from its initial geometry.
         self.scenarios = self._catalogue()
         self.scenario_name = name
@@ -144,6 +156,10 @@ class Engine:
     def set_receiver(self, cfg: ReceiverConfig) -> ReceiverConfig:
         if cfg.stop_hz <= cfg.start_hz:
             raise ValueError("stop_hz must be greater than start_hz")
+        if self.capture is not None:
+            lo, hi = self.capture.band
+            if cfg.start_hz != lo or cfg.stop_hz != hi:
+                raise ValueError("the capture fixes the band; only n_bins and threshold can change")
         self.receiver = cfg
         self._push_alert(
             ThreatLevel.NONE,
@@ -204,7 +220,10 @@ class Engine:
         self.time += dt
         self.env.step(dt)
         ownship = self.env.ownship()
-        frame, descriptors = self.env.acquire(self.receiver, self.time)
+        if self.capture is not None:
+            frame, descriptors = self.capture.acquire(self.receiver, self.time, dt)
+        else:
+            frame, descriptors = self.env.acquire(self.receiver, self.time)
         self.spectrum = frame
         dets = detect(frame, self.receiver.detection_threshold_db)
         dets = fuse_descriptors(dets, descriptors, frame.bin_width_hz)
@@ -414,6 +433,7 @@ class Engine:
             links=self.links,
             source=self.source,
             df=self.env.df_setup,
+            capture=self.capture.info() if self.capture is not None else None,
         )
 
     # ------------------------------------------------------------- alerts

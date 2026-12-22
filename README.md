@@ -58,6 +58,14 @@ docker compose up --build       # console on http://localhost:8080
 - **Terrain-aware propagation**: free-space loss plus 4/3-Earth curvature and single
   knife-edge diffraction over a sampled terrain profile. Terrain comes from a flat model,
   a built-in synthetic coastline, or real SRTM / ASTER `.hgt` tiles.
+- **Capture source**: run a recorded multichannel I/Q capture through the whole pipeline
+  instead of the simulation. `EW_CAPTURE=/path.npy` with `EW_CAPTURE_FS`,
+  `EW_CAPTURE_CENTRE_HZ` and `EW_CAPTURE_GEOM` makes the capture the receiver: spectrum from
+  channel 0, detections, and a bearing per detection estimated from the recorded channels.
+  Frames are labelled `capture` and the console shows a banner. Levels are dBFS plus a stated
+  offset, there is no pulse measurement, and the platform is static, so it demonstrates the
+  processing chain on real samples rather than a calibrated receiver.
+  `python -m ew_core.capture out.npy` writes a synthetic capture for trying the path.
 - **Direction finding from array samples**: bearings are estimated, not assumed. `df.py`
   takes a multichannel snapshot matrix from an antenna array (ULA or UCA geometry) and runs
   MUSIC, a Bartlett beamformer or a two-element interferometer. The simulated receiver
@@ -192,6 +200,13 @@ CI runs the same on every push and pull request (`.github/workflows/ci.yml`).
 | `EW_LIBRARY` | shipped set | Path to a JSON signal library to load at startup |
 | `EW_TERRAIN` | `synthetic` | `flat`, `synthetic`, or `hgt:/path/to/tiles` for real elevation data |
 | `EW_RECORDINGS_DIR` | `recordings` | Where recordings are written and listed from |
+| `EW_CAPTURE` | unset | Multichannel `.npy` capture to use as the receiver source |
+| `EW_CAPTURE_FS`, `EW_CAPTURE_CENTRE_HZ` | required with `EW_CAPTURE` | Sample rate and centre frequency of the capture |
+| `EW_CAPTURE_GEOM` | `uca:5:half` | Array geometry of the capture's channels (`ula:N:D`, `uca:N:R`, `...:half`) |
+| `EW_CAPTURE_POSITION` | `0,0,0,0` | Static platform `lat,lon,alt_m,heading` |
+| `EW_CAPTURE_LOOP` | `1` | Loop the capture (`0` stops at the end) |
+| `EW_CAPTURE_OFFSET_DB` | `0` | Calibration offset added to dBFS levels |
+| `EW_CAPTURE_SYNTHETIC` | `0` | Mark the capture as generated, shown in the banner |
 | `EW_SCENARIOS_DIR` | unset | Directory of scenario JSON files added to the catalogue at start-up |
 | `EW_PORT` | `8000` | Backend port |
 | `EW_CORS_ORIGINS` | `*` | Comma-separated allowed origins |
@@ -210,6 +225,6 @@ backend with `EW_TERRAIN=hgt:/path/to/tiles`. Missing tiles read as sea level.
 ## Roadmap
 
 - Hardware receiver adapter (SoapySDR / vendor ESM API) implementing the
-  `acquire()` contract.
+  `acquire()` contract live, as `capture.py` does from a file.
 - Multi-platform bearing fusion and TDOA geolocation.
 - Authentication and role separation for the console.

@@ -66,6 +66,10 @@ input { font-family: var(--mono); }
   display: flex; align-items: center; gap: 10px; padding: 5px 14px;
   background: #3a2d0a; color: #ffd27a; border-bottom: 2px solid var(--medium); font-size: 12px;
 }
+.capture-bar { background: #0f2d3a; color: #9fe3ff; border-bottom-color: #3fb6e0; }
+.capture-bar .replay-tag { background: #3fb6e0; }
+.conn-open.source-capture { border-color: #3fb6e0; color: #9fe3ff; }
+.conn-open.source-capture .dot { background: #3fb6e0; box-shadow: 0 0 6px #3fb6e0; }
 .replay-tag { font-weight: 800; letter-spacing: 0.14em; padding: 1px 8px; background: var(--medium); color: #111; border-radius: 3px; }
 .replay-meta { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .replay-bar input[type="range"] { flex: 0 1 320px; min-width: 120px; accent-color: var(--medium); }

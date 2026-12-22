@@ -17,7 +17,7 @@ interface Props {
   onOpenScenarios: () => void;
 }
 
-const SOURCE_LABEL = { simulation: "SIM", live: "LIVE", replay: "REPLAY" } as const;
+const SOURCE_LABEL = { simulation: "SIM", live: "LIVE", replay: "REPLAY", capture: "CAPTURE" } as const;
 
 export function StatusBar({
   connection,
@@ -51,7 +51,9 @@ export function StatusBar({
         title={
           source === "replay"
             ? "Showing a recording, not live data"
-            : source === "simulation"
+            : source === "capture"
+              ? "Recorded I/Q samples processed through the pipeline, not a live receiver"
+              : source === "simulation"
               ? "Data from the built-in RF simulation, not a receiver"
               : "Data from a live receiver"
         }

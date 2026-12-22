@@ -1,5 +1,5 @@
-import { formatDuration, formatUtcDateTime } from "../lib/format";
-import type { ReplayStatus } from "../lib/types";
+import { formatDuration, formatFreq, formatUtcDateTime } from "../lib/format";
+import type { CaptureInfo, ReplayStatus } from "../lib/types";
 
 interface Props {
   replay: ReplayStatus;
@@ -52,6 +52,27 @@ export function ReplayBar({ replay, onControl, onStop }: Props) {
       <button type="button" className="replay-exit" onClick={onStop}>
         Exit replay
       </button>
+    </div>
+  );
+}
+
+/** Fixed banner shown while the receiver source is a recorded I/Q capture. */
+export function CaptureBar({ capture }: { capture: CaptureInfo }) {
+  return (
+    <div className="replay-bar capture-bar" role="status">
+      <span className="replay-tag">{capture.synthetic ? "SYNTHETIC CAPTURE" : "CAPTURE"}</span>
+      <span className="replay-meta">
+        <span className="mono">{capture.name}</span>
+        <span className="dim">
+          {" "}
+          · {capture.n_channels} channels · {formatFreq(capture.fs)} S/s at {formatFreq(capture.centre_hz)} ·{" "}
+          {capture.geometry} · {capture.calibration_offset_db === 0 ? "uncalibrated levels (dBFS)" : `levels dBFS ${capture.calibration_offset_db >= 0 ? "+" : ""}${capture.calibration_offset_db} dB`} ·
+          recorded samples processed by the pipeline, not a live receiver
+        </span>
+      </span>
+      <span className="mono replay-clock">
+        {capture.ended ? "ended" : `${formatDuration(capture.position_s)} / ${formatDuration(capture.duration_s)}${capture.looping ? " ↻" : ""}`}
+      </span>
     </div>
   );
 }

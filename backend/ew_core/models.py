@@ -352,10 +352,29 @@ class RelayGrid(BaseModel):
 
 # ------------------------------------------------------------ provenance / replay
 
-DataSource = Literal["simulation", "live", "replay"]
+DataSource = Literal["simulation", "live", "replay", "capture"]
 """Where a state frame came from. Every frame the service emits carries one so that the
 console can label it: ``simulation`` for the built-in RF environment, ``live`` for a hardware
-receiver adapter, ``replay`` for frames read back from a recording."""
+receiver adapter, ``replay`` for frames read back from a recording, ``capture`` for recorded
+I/Q samples processed through the pipeline."""
+
+
+class CaptureInfo(BaseModel):
+    """A recorded multichannel I/Q capture being processed as the receiver source."""
+
+    name: str
+    fs: float
+    centre_hz: float
+    n_channels: int
+    duration_s: float
+    position_s: float
+    looping: bool
+    ended: bool
+    geometry: str
+    calibration_offset_db: float = Field(
+        description="Added to dBFS to give the displayed level; 0 means uncalibrated"
+    )
+    synthetic: bool = Field(description="True when the file was generated, not recorded")
 
 
 class ReplayStatus(BaseModel):
@@ -404,6 +423,7 @@ class EngineState(BaseModel):
     source: DataSource = "simulation"
     replay: ReplayStatus | None = None
     df: DfSetup | None = Field(default=None, description="DF channel configuration")
+    capture: CaptureInfo | None = None
 
 
 # ------------------------------------------------------------------ radar detectability

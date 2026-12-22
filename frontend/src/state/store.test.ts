@@ -39,6 +39,7 @@ function engine(tracks: EmitterTrack[]): EngineState {
     source: "simulation",
     replay: null,
     df: null,
+    capture: null,
   };
 }
 
