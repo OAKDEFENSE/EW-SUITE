@@ -107,3 +107,21 @@ export function marginColor(marginDb: number): Rgba {
   const t = Math.min(1, (marginDb - 6) / (MARGIN_SPAN_DB - 6));
   return [Math.round(lerp(120, 30, t)), Math.round(lerp(200, 170, t)), Math.round(lerp(120, 90, t)), 165];
 }
+
+/**
+ * Echo SNR margin to colour for the detectability raster. Cells where the radar is not
+ * estimated to detect the target (margin < 0) are transparent; detectable cells run from
+ * yellow at the edge of detection to deep red at +20 dB and beyond.
+ */
+export function detectColor(marginDb: number): Rgba {
+  if (!Number.isFinite(marginDb) || marginDb < 0) return [0, 0, 0, 0];
+  const t = Math.min(marginDb / 20, 1);
+  return ramp(
+    [
+      [0, [245, 220, 70, 120]],
+      [0.5, [255, 140, 40, 160]],
+      [1, [220, 40, 40, 190]],
+    ],
+    t,
+  );
+}

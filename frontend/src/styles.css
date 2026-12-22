@@ -133,7 +133,7 @@ tr.selected td { background: rgba(120, 180, 255, 0.08); }
 .tactical-map { display: flex; flex-direction: column; flex: 1; min-height: 0; }
 .map-wrap { position: relative; flex: 1; min-height: 300px; display: flex; }
 .tactical-map .map { flex: 1; min-height: 300px; background: #0a1016; }
-.map-controls { display: flex; align-items: center; gap: 4px; font-size: 11px; }
+.map-controls { display: flex; align-items: center; gap: 4px; font-size: 11px; flex-wrap: wrap; justify-content: flex-end; }
 .map-controls select { font-size: 11px; padding: 2px 4px; }
 .terrain-overlay { image-rendering: auto; }
 .coverage-overlay { image-rendering: auto; mix-blend-mode: screen; }
@@ -233,6 +233,7 @@ tbody tr.threat-row-high td:first-child, tbody tr.threat-row-critical td:first-c
 .blue-link { }
 .relay-overlay { image-rendering: auto; }
 .relay-legend { left: auto; right: 10px; }
+.detect-ramp { height: 8px; width: 160px; border-radius: 2px; background: linear-gradient(90deg, rgb(245,220,70), rgb(255,140,40), rgb(220,40,40)); }
 .detect-legend { left: auto; right: 10px; bottom: 90px; max-width: 360px; }
 .route-legend { bottom: auto; top: 10px; left: 50px; max-width: 520px; }
 .relay-ramp { height: 8px; width: 160px; border-radius: 2px; background: linear-gradient(90deg, rgb(200,50,40) 0 30%, rgb(225,180,60) 30% 50%, rgb(120,200,120) 50%, rgb(30,170,90)); }

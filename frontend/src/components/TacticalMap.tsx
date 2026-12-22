@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { api } from "../lib/api";
 import { destination } from "../lib/geo";
 import { formatBearing, formatDistance, formatFreq } from "../lib/format";
-import { coverageColor, gridToDataUrl, marginColor, terrainColor } from "../lib/raster";
+import { coverageColor, detectColor, gridToDataUrl, marginColor, terrainColor } from "../lib/raster";
 import type { DetectabilityGrid, RouteExposure } from "../lib/types";
 import type {
   BlueNetwork,
@@ -294,7 +294,7 @@ export function TacticalMap({
       detectLayer.current = null;
     }
     if (!detect || !detectEnabled) return;
-    const url = gridToDataUrl(detect.margin_db, marginColor);
+    const url = gridToDataUrl(detect.margin_db, detectColor);
     if (!url) return;
     detectLayer.current = L.imageOverlay(url, toLeafletBounds(detect.bounds), {
       opacity: 0.8,
@@ -619,10 +619,10 @@ export function TacticalMap({
         )}
         {detectEnabled && detect && (
           <div className="coverage-legend detect-legend">
-            <div className="relay-ramp" />
+            <div className="detect-ramp" />
             <div className="coverage-ticks">
-              <span>no detect</span>
               <span>margin 0</span>
+              <span>+10</span>
               <span>+20 dB</span>
             </div>
             <div className="dim small">
