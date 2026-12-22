@@ -90,6 +90,9 @@ export function TrackDetail({ track, entry, now, ownship }: Props) {
           <Row label="Position">{formatLatLon(track.geo.position.lat, track.geo.position.lon)}</Row>
           <Row label="Error radius">{formatDistance(track.geo.error_radius_m)}</Row>
           <Row label="Bearings used">{track.geo.n_bearings}</Row>
+          <Row label="Fix method">
+            {track.geo.method === "multi_node" ? `multi-node (${track.geo.node_ids.join(", ")})` : "bearings-only, own platform"}
+          </Row>
           {range !== null && <Row label="Range">{formatDistance(range)}</Row>}
           <Row label="Est. EIRP">
             {track.est_eirp_dbm !== null ? `${track.est_eirp_dbm.toFixed(0)} dBm` : "—"}

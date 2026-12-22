@@ -24,8 +24,11 @@ from .models import (
     BlueNetwork,
     BlueNode,
     BlueNodeKind,
+    ClockSource,
     DfSetup,
     EmitterClass,
+    NodeBearing,
+    NodeReport,
     Ownship,
     Position,
     PulseParams,
@@ -635,3 +638,52 @@ class RfEnvironment:
                 )
             )
         return out
+
+
+class SimulatedNode(RfEnvironment):
+    """A second, fixed sensor node watching the same scenario.
+
+    Shares the scenario object with the main environment and never steps it, so both nodes
+    see the same emitter positions. Its bearings come from the same array-sample synthesis
+    and estimator as the main receiver, and it reports them as a :class:`NodeReport`, the
+    same message a real remote node would send.
+    """
+
+    def __init__(
+        self,
+        scenario: Scenario,
+        node_id: str,
+        position: Position,
+        *,
+        seed: int | None = None,
+        terrain: Terrain | None = None,
+        df_setup: DfSetup | None = DEFAULT_DF_SETUP,
+    ) -> None:
+        super().__init__(scenario, seed=seed, terrain=terrain, df_setup=df_setup)
+        self.node_id = node_id
+        self.position = position
+
+    def step(self, dt: float) -> None:  # the main environment moves the scenario
+        self.t += dt
+
+    def ownship(self) -> Ownship:
+        return Ownship(position=self.position, heading_deg=0.0, speed_mps=0.0)
+
+    def report(self, rx: ReceiverConfig, wall_time: float, scenario_t: float) -> NodeReport:
+        self.t = scenario_t
+        _, descriptors = self.acquire(rx, wall_time)
+        return NodeReport(
+            node_id=self.node_id,
+            time=wall_time,
+            position=self.position,
+            clock_source=ClockSource.SIMULATION,
+            bearings=[
+                NodeBearing(
+                    freq_hz=d.freq_hz,
+                    bearing_deg=d.bearing_deg,
+                    power_dbm=d.power_dbm,
+                    ambiguous=d.bearing_ambiguous,
+                )
+                for d in descriptors
+            ],
+        )

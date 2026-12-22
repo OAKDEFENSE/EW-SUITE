@@ -93,6 +93,13 @@ export function StatusBar({
           {engine ? `${formatFreq(engine.receiver.start_hz, 2)} – ${formatFreq(engine.receiver.stop_hz, 2)}` : "—"}
         </span>
       </div>
+      <div className="status-item" title="Other sensor nodes reporting bearings (fresh within two minutes)">
+        <label>Nodes</label>
+        <span className="mono">
+          {engine ? engine.nodes.length : "—"}
+          {engine && engine.nodes.some((n) => n.simulated) && <span className="dim"> sim</span>}
+        </span>
+      </div>
       <div className="status-item">
         <label>Tracks</label>
         <span className="mono">

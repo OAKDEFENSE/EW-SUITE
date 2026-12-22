@@ -348,6 +348,7 @@ export function App() {
             blue={engine?.blue ?? null}
             links={engine?.links ?? []}
             relay={relay}
+            nodes={engine?.nodes ?? []}
           />
         </section>
         <section className="panel panel-links">

@@ -235,6 +235,8 @@ tbody tr.threat-row-high td:first-child, tbody tr.threat-row-critical td:first-c
 .blue-node { color: #7fb8ff; font-size: 14px; line-height: 16px; text-shadow: 0 0 5px #000; white-space: nowrap; display: flex; align-items: center; gap: 4px; }
 .blue-node span { font-family: var(--mono); font-size: 10px; color: #a9cdff; }
 .blue-link { }
+.remote-node { color: #c9a6ff; font-size: 14px; line-height: 16px; text-shadow: 0 0 5px #000; white-space: nowrap; display: flex; align-items: center; gap: 4px; }
+.remote-node span { font-family: var(--mono); font-size: 10px; color: #dcc6ff; }
 .relay-overlay { image-rendering: auto; }
 .relay-legend { left: auto; right: 10px; }
 .detect-ramp { height: 8px; width: 160px; border-radius: 2px; background: linear-gradient(90deg, rgb(245,220,70), rgb(255,140,40), rgb(220,40,40)); }

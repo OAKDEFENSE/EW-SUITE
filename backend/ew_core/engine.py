@@ -24,14 +24,17 @@ from .models import (
     DetectabilityGrid,
     EmitterTrack,
     EngineState,
+    GeoMethod,
     GridBounds,
     LinkState,
     LinkStatus,
     NodeInfo,
+    NodeReport,
     Position,
     RadarAssumptions,
     ReceiverConfig,
     RelayGrid,
+    RemoteNodeStatus,
     RouteExposure,
     RouteExposureRequest,
     ScenarioInfo,
@@ -44,7 +47,7 @@ from .models import (
 from .propagation import PropagationModel
 from .radar import detectability_grid
 from .scenarios import ScenarioDoc, scenario_from_doc
-from .simulation import RfEnvironment, Scenario, build_scenarios
+from .simulation import RfEnvironment, Scenario, SimulatedNode, build_scenarios
 from .terrain import Terrain, load_terrain
 from .tracker import ASSUMED_EMITTER_AGL_M, Tracker, TrackEvent, TrackEventKind
 
@@ -69,6 +72,7 @@ class Engine:
         node_id: str = "node-1",
         event_log: str | None = None,
         capture: CaptureReceiver | None = None,
+        simulated_nodes: list[tuple[str, Position]] | None = None,
     ) -> None:
         self.library = library or DEFAULT_LIBRARY
         # The simulated receiver runs on a simulation clock; a real front end would report
@@ -102,6 +106,11 @@ class Engine:
             self.source = "simulation"
             self.env = RfEnvironment(self.scenarios[scenario], seed=seed, terrain=self.terrain)
         self.blue: BlueNetwork = self.env.scenario.blue_network.model_copy(deep=True)
+        self.remote_reports: dict[str, NodeReport] = {}
+        self._simulated_ids: set[str] = set()
+        self._sim_node_spec = list(simulated_nodes or [])
+        self.sim_nodes: list[SimulatedNode] = []
+        self._build_sim_nodes()
         self.spectrum: SpectrumFrame = SpectrumFrame(
             time=self.time,
             start_hz=self.receiver.start_hz,
@@ -115,6 +124,46 @@ class Engine:
             None,
             f"Scenario loaded: {self.env.scenario.title}",
         )
+
+    def _build_sim_nodes(self) -> None:
+        if self.capture is not None or not self._sim_node_spec:
+            self.sim_nodes = []
+            return
+        self.sim_nodes = [
+            SimulatedNode(
+                self.env.scenario,
+                node_id,
+                pos,
+                seed=None if self._seed is None else self._seed + 101 + i,
+                terrain=self.terrain,
+                df_setup=self.env.df_setup,
+            )
+            for i, (node_id, pos) in enumerate(self._sim_node_spec)
+        ]
+        self._simulated_ids = {n.node_id for n in self.sim_nodes}
+
+    # ------------------------------------------------------------ remote nodes
+    def ingest_report(self, report: NodeReport) -> RemoteNodeStatus:
+        """Store the latest report from a sensor node; fusion runs on the next tick."""
+        if report.node_id == self.node.node_id:
+            raise ValueError("a node cannot report to itself")
+        self.remote_reports[report.node_id] = report
+        return self._node_status(report)
+
+    def _node_status(self, r: NodeReport) -> RemoteNodeStatus:
+        return RemoteNodeStatus(
+            node_id=r.node_id,
+            position=r.position,
+            last_report=r.time,
+            age_s=max(0.0, self.time - r.time),
+            bearings=r.bearings,
+            clock_source=r.clock_source,
+            simulated=r.node_id in self._simulated_ids,
+        )
+
+    def node_statuses(self, max_age_s: float = 120.0) -> list[RemoteNodeStatus]:
+        out = [self._node_status(r) for r in self.remote_reports.values()]
+        return [n for n in out if n.age_s <= max_age_s]
 
     # ------------------------------------------------------------ control
     def list_scenarios(self) -> list[ScenarioInfo]:
@@ -145,6 +194,8 @@ class Engine:
         self.blue = self.env.scenario.blue_network.model_copy(deep=True)
         self.links = []
         self._link_states = {}
+        self.remote_reports = {}
+        self._build_sim_nodes()
         self.tracker.reset()
         self._push_alert(
             ThreatLevel.NONE,
@@ -228,6 +279,10 @@ class Engine:
         dets = detect(frame, self.receiver.detection_threshold_db)
         dets = fuse_descriptors(dets, descriptors, frame.bin_width_hz)
         events = self.tracker.update(dets, ownship, self.time, frame.bin_width_hz)
+        for node in self.sim_nodes:
+            self.remote_reports[node.node_id] = node.report(self.receiver, self.time, self.env.t)
+        if self.remote_reports:
+            events.extend(self.tracker.fuse_remote(self.remote_reports, ownship, self.time))
         alerts = [a for a in (self._alert_for(ev) for ev in events) if a is not None]
         self.links = self.link_budget.evaluate(self.blue, ownship, self.tracker.tracks)
         alerts.extend(self._link_alerts())
@@ -434,6 +489,7 @@ class Engine:
             source=self.source,
             df=self.env.df_setup,
             capture=self.capture.info() if self.capture is not None else None,
+            nodes=self.node_statuses(),
         )
 
     # ------------------------------------------------------------- alerts
@@ -478,11 +534,16 @@ class Engine:
         if ev.kind == TrackEventKind.LOST:
             return self._push_alert(ThreatLevel.NONE, AlertKind.TRACK_LOST, t.id, f"Lost {label}")
         if ev.kind == TrackEventKind.GEO_FIX and t.geo is not None:
+            how = (
+                f" by nodes {', '.join(t.geo.node_ids)}"
+                if t.geo.method == GeoMethod.MULTI_NODE
+                else ""
+            )
             return self._push_alert(
                 t.classification.threat,
                 AlertKind.GEO_FIX,
                 t.id,
                 f"Geolocated {label}: {t.geo.position.lat:.3f}, {t.geo.position.lon:.3f} "
-                f"(±{t.geo.error_radius_m / 1000:.1f} km)",
+                f"(±{t.geo.error_radius_m / 1000:.1f} km){how}",
             )
         return None

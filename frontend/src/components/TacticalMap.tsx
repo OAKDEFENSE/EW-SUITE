@@ -4,7 +4,7 @@ import { api } from "../lib/api";
 import { destination } from "../lib/geo";
 import { formatBearing, formatDistance, formatFreq } from "../lib/format";
 import { coverageColor, detectColor, gridToDataUrl, marginColor, terrainColor } from "../lib/raster";
-import type { DetectabilityGrid, RouteExposure } from "../lib/types";
+import type { DetectabilityGrid, RemoteNodeStatus, RouteExposure } from "../lib/types";
 import type {
   BlueNetwork,
   CoverageGrid,
@@ -46,6 +46,7 @@ interface Props {
   blue: BlueNetwork | null;
   links: LinkStatus[];
   relay: RelayGrid | null;
+  nodes: RemoteNodeStatus[];
 }
 
 const LINK_COLOR: Record<LinkStatus["state"], string> = {
@@ -102,6 +103,7 @@ export function TacticalMap({
   blue,
   links,
   relay,
+  nodes,
 }: Props) {
   const divRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<L.Map | null>(null);
@@ -112,6 +114,8 @@ export function TacticalMap({
   const [routeRcs, setRouteRcs] = useState<number | null>(null);
   const relayBest = useRef<L.CircleMarker | null>(null);
   const blueNodes = useRef<Map<string, L.Marker>>(new Map());
+  const remoteNodes = useRef<Map<string, L.Marker>>(new Map());
+  const remoteLines = useRef<L.LayerGroup | null>(null);
   const linkLines = useRef<Map<string, L.Polyline>>(new Map());
   const [showTerrain, setShowTerrain] = useState(false);
   const [terrainGrid, setTerrainGrid] = useState<TerrainGrid | null>(null);
@@ -151,6 +155,7 @@ export function TacticalMap({
       onSelectRef.current(null);
     });
     routeLayer.current = L.layerGroup().addTo(map);
+    remoteLines.current = L.layerGroup().addTo(map);
     trailRef.current = L.polyline([], { color: "#9ad7ff", weight: 1.5, opacity: 0.6 }).addTo(map);
     mapRef.current = map;
     return () => {
@@ -209,6 +214,56 @@ export function TacticalMap({
       L.polyline(routePts, { color: "#ffd27f", weight: 2, dashArray: "4 6" }).addTo(group);
     }
   }, [routePts, exposure]);
+
+  // Remote sensor nodes: a marker each, and their bearing lines on the selected track.
+  useEffect(() => {
+    const map = mapRef.current;
+    const lines = remoteLines.current;
+    if (!map || !lines) return;
+    const live = new Set<string>();
+    for (const n of nodes) {
+      live.add(n.node_id);
+      const pos: L.LatLngExpression = [n.position.lat, n.position.lon];
+      let marker = remoteNodes.current.get(n.node_id);
+      const label = `${n.node_id}${n.simulated ? " (simulated)" : ""} · ${n.bearings.length} bearings · ${n.age_s.toFixed(0)} s ago`;
+      if (!marker) {
+        const icon = L.divIcon({
+          className: "blue-node-icon",
+          html: `<div class="remote-node" title="${label}">⬡<span>${n.node_id}</span></div>`,
+          iconSize: [70, 20],
+          iconAnchor: [8, 10],
+        });
+        marker = L.marker(pos, { icon, interactive: true, zIndexOffset: 450 }).addTo(map);
+        marker.bindTooltip(label, { direction: "top" });
+        remoteNodes.current.set(n.node_id, marker);
+      } else {
+        marker.setLatLng(pos);
+        marker.setTooltipContent(label);
+      }
+    }
+    for (const [id, marker] of remoteNodes.current) {
+      if (live.has(id)) continue;
+      map.removeLayer(marker);
+      remoteNodes.current.delete(id);
+    }
+    lines.clearLayers();
+    const sel = tracks.find((t) => t.id === selectedTrackId);
+    if (!sel) return;
+    for (const n of nodes) {
+      const tol = Math.max(sel.bandwidth_hz, 2e6);
+      const b = n.bearings
+        .filter((x) => !x.ambiguous && Math.abs(x.freq_hz - sel.freq_hz) <= tol)
+        .sort((a, c) => Math.abs(a.freq_hz - sel.freq_hz) - Math.abs(c.freq_hz - sel.freq_hz))[0];
+      if (!b) continue;
+      const end = destination(n.position.lat, n.position.lon, b.bearing_deg, 150_000);
+      L.polyline([[n.position.lat, n.position.lon], end], {
+        color: THREAT_COLOR[sel.classification.threat],
+        weight: 1.5,
+        opacity: 0.8,
+        dashArray: "2 6",
+      }).addTo(lines);
+    }
+  }, [nodes, tracks, selectedTrackId]);
 
   // Terrain raster: fetched for the visible bounds, refreshed when the view settles.
   useEffect(() => {

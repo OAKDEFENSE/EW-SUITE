@@ -15,6 +15,8 @@ from .models import (
     Detection,
     EmitterTrack,
     GeoFix,
+    GeoMethod,
+    NodeReport,
     Ownship,
     Position,
     PulseParams,
@@ -325,9 +327,77 @@ class Tracker:
         range_m = geo.distance_m(obs[-1][0], obs[-1][1], lat, lon)
         if err > self.max_geo_error_m or err > self.max_geo_error_frac * range_m:
             return False
+        if (
+            tr.geo is not None
+            and tr.geo.method == GeoMethod.MULTI_NODE
+            and err >= tr.geo.error_radius_m
+        ):
+            return False  # keep the tighter multi-node fix
         tr.geo = GeoFix(
             position=Position(lat=lat, lon=lon, alt_m=0.0),
             error_radius_m=round(err, 0),
             n_bearings=len(obs),
+            method=GeoMethod.BEARINGS_ONLY,
+            node_ids=[self.node_id],
         )
         return True
+
+    # ------------------------------------------------------------ multi-node fusion
+    def fuse_remote(
+        self,
+        reports: dict[str, NodeReport],
+        ownship: Ownship,
+        now: float,
+        *,
+        max_age_s: float = 10.0,
+    ) -> list[TrackEvent]:
+        """Triangulate each track from its latest local bearing plus matching, unambiguous
+        bearings reported by other nodes within ``max_age_s``. A multi-node fix replaces the
+        bearings-only fix when it is tighter or when there is none."""
+        events: list[TrackEvent] = []
+        fresh = [r for r in reports.values() if 0 <= now - r.time <= max_age_s]
+        if not fresh:
+            return events
+        for tr in self._tracks.values():
+            if tr.status == TrackStatus.LOST or not tr.bearing_obs:
+                continue
+            obs = [tr.bearing_obs[-1]]
+            nodes = [self.node_id]
+            for r in fresh:
+                best = None
+                best_df = float("inf")
+                for b in r.bearings:
+                    if b.ambiguous:
+                        continue
+                    df = abs(b.freq_hz - tr.freq_hz)
+                    tol = max(self.freq_tol_frac * tr.freq_hz, tr.bandwidth_hz, b.bandwidth_hz)
+                    if df <= tol and df < best_df:
+                        best, best_df = b, df
+                if best is not None:
+                    obs.append((r.position.lat, r.position.lon, best.bearing_deg))
+                    nodes.append(r.node_id)
+            if len(obs) < 2:
+                continue
+            result = geo.triangulate(obs, time_ordered=False)
+            if result is None:
+                continue
+            lat, lon, err = result
+            range_m = geo.distance_m(obs[0][0], obs[0][1], lat, lon)
+            if err > self.max_geo_error_m or err > self.max_geo_error_frac * range_m:
+                continue
+            if tr.geo is not None and tr.geo.method == GeoMethod.BEARINGS_ONLY:
+                if err >= tr.geo.error_radius_m:
+                    continue
+            tr.geo = GeoFix(
+                position=Position(lat=lat, lon=lon, alt_m=0.0),
+                error_radius_m=round(err, 0),
+                n_bearings=len(obs),
+                method=GeoMethod.MULTI_NODE,
+                node_ids=nodes,
+            )
+            tr.node_ids.update(nodes)
+            self._estimate_link(tr, ownship)
+            if not tr.geo_alerted:
+                tr.geo_alerted = True
+                events.append(TrackEvent(TrackEventKind.GEO_FIX, tr.to_model()))
+        return events

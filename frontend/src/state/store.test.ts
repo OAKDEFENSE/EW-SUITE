@@ -40,6 +40,7 @@ function engine(tracks: EmitterTrack[]): EngineState {
     replay: null,
     df: null,
     capture: null,
+    nodes: [],
   };
 }
 

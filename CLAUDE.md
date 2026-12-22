@@ -21,6 +21,9 @@ pipeline (simulated receiver → detector → tracker/geolocation/classifier →
   same with real samples. Never write a bearing from geometry into a descriptor outside the
   explicit `df_setup=None` fallback. Ambiguous bearings carry `bearing_ambiguous=True` and
   are never used for geolocation.
+- Remote nodes speak `NodeReport` (position, time, clock, bearings). `Tracker.fuse_remote`
+  is the only place remote bearings meet local tracks; `SimulatedNode` in `simulation.py`
+  produces the same message from synthesised samples and is always flagged simulated.
 - Propagation lives in `propagation.py` on top of a `Terrain` from `terrain.py`; both are
   vectorised over numpy arrays so coverage grids are computed in one call. Emitter `alt_m`
   in scenarios is height above ground; ownship altitude is MSL.

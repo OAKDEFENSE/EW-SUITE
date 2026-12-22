@@ -120,10 +120,50 @@ class DfSetup(BaseModel):
     design_freq_hz: float = Field(description="Frequency the element spacing was set for")
 
 
+class GeoMethod(StrEnum):
+    BEARINGS_ONLY = "bearings_only"
+    """One moving platform: bearings accumulated along its track."""
+    MULTI_NODE = "multi_node"
+    """Simultaneous bearings from two or more sensor nodes at different positions."""
+
+
 class GeoFix(BaseModel):
     position: Position
     error_radius_m: float
     n_bearings: int
+    method: GeoMethod = GeoMethod.BEARINGS_ONLY
+    node_ids: list[str] = Field(default_factory=list, description="Nodes whose bearings fixed it")
+
+
+class NodeBearing(BaseModel):
+    """One bearing a remote sensor node reports on a signal it sees."""
+
+    freq_hz: float = Field(gt=0)
+    bandwidth_hz: float = Field(default=0.0, ge=0)
+    bearing_deg: float = Field(ge=0, lt=360)
+    power_dbm: float
+    ambiguous: bool = False
+
+
+class NodeReport(BaseModel):
+    """What a remote sensor node sends: where it is, when, and what it bears on."""
+
+    node_id: str = Field(min_length=1)
+    time: float
+    position: Position
+    clock_source: ClockSource = ClockSource.SYSTEM
+    clock_uncertainty_s: float | None = Field(default=None, ge=0)
+    bearings: list[NodeBearing] = Field(default_factory=list)
+
+
+class RemoteNodeStatus(BaseModel):
+    node_id: str
+    position: Position
+    last_report: float
+    age_s: float
+    bearings: list[NodeBearing]
+    clock_source: ClockSource
+    simulated: bool = Field(description="Generated inside this service, not received")
 
 
 class Classification(BaseModel):
@@ -424,6 +464,7 @@ class EngineState(BaseModel):
     replay: ReplayStatus | None = None
     df: DfSetup | None = Field(default=None, description="DF channel configuration")
     capture: CaptureInfo | None = None
+    nodes: list[RemoteNodeStatus] = Field(default_factory=list)
 
 
 # ------------------------------------------------------------------ radar detectability

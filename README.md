@@ -73,6 +73,12 @@ docker compose up --build       # console on http://localhost:8080
   and calls the same estimator a hardware adapter would. Bearings that another direction
   explains about as well (linear-array mirror, grating lobe) are flagged ambiguous and
   kept out of geolocation; the track shows how many were rejected.
+- **Multi-node fusion**: other sensor nodes post bearings (`POST /api/nodes/{id}/report`,
+  with their position, time and clock source). Each tick the tracker triangulates every
+  track from its latest own bearing plus matching unambiguous bearings from fresh reports,
+  and a multi-node fix replaces the own-platform fix when it is tighter. Fixes say which
+  method and nodes produced them. `EW_REMOTE_NODES="node-2:lat,lon,alt;..."` runs simulated
+  fixed nodes on the same scenario, labelled simulated, for demonstrations.
 - **Emitter EIRP estimation**: once a track is geolocated, its peak received power and
   the modelled path loss give an EIRP estimate and a line-of-sight flag, which drive the
   coverage map.
@@ -173,6 +179,7 @@ docker compose up --build       # console on http://localhost:8080
 | GET / PUT | `/api/blue` | Blue-force network (nodes and links); PUT replaces it |
 | GET | `/api/links` | Current link budgets and states |
 | GET | `/api/links/{id}/relay-grid` | Two-hop margin raster for candidate relay sites |
+| GET | `/api/nodes`, POST `/api/nodes/{id}/report` | Remote sensor nodes and their bearing reports |
 | GET | `/api/tracks/{id}/detectability` | Echo SNR margin raster for a target of `rcs_m2` under stated radar assumptions |
 | POST | `/api/routes/exposure` | Score a planned route (waypoints, altitude, speed) against located emitters |
 | GET | `/api/export/kmz` | KMZ of the current picture; `coverage_track=<id>` adds a coverage overlay |
@@ -207,6 +214,7 @@ CI runs the same on every push and pull request (`.github/workflows/ci.yml`).
 | `EW_CAPTURE_LOOP` | `1` | Loop the capture (`0` stops at the end) |
 | `EW_CAPTURE_OFFSET_DB` | `0` | Calibration offset added to dBFS levels |
 | `EW_CAPTURE_SYNTHETIC` | `0` | Mark the capture as generated, shown in the banner |
+| `EW_REMOTE_NODES` | unset | Simulated fixed sensor nodes, `id:lat,lon[,alt];...` |
 | `EW_SCENARIOS_DIR` | unset | Directory of scenario JSON files added to the catalogue at start-up |
 | `EW_PORT` | `8000` | Backend port |
 | `EW_CORS_ORIGINS` | `*` | Comma-separated allowed origins |
@@ -226,5 +234,5 @@ backend with `EW_TERRAIN=hgt:/path/to/tiles`. Missing tiles read as sea level.
 
 - Hardware receiver adapter (SoapySDR / vendor ESM API) implementing the
   `acquire()` contract live, as `capture.py` does from a file.
-- Multi-platform bearing fusion and TDOA geolocation.
+- TDOA geolocation between time-synchronised nodes.
 - Authentication and role separation for the console.

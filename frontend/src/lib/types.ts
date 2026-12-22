@@ -42,10 +42,33 @@ export interface Ownship {
   speed_mps: number;
 }
 
+export type GeoMethod = "bearings_only" | "multi_node";
+
 export interface GeoFix {
   position: Position;
   error_radius_m: number;
   n_bearings: number;
+  method: GeoMethod;
+  node_ids: string[];
+}
+
+/** One bearing a remote sensor node reports on a signal it sees. */
+export interface NodeBearing {
+  freq_hz: number;
+  bandwidth_hz: number;
+  bearing_deg: number;
+  power_dbm: number;
+  ambiguous: boolean;
+}
+
+export interface RemoteNodeStatus {
+  node_id: string;
+  position: Position;
+  last_report: number;
+  age_s: number;
+  bearings: NodeBearing[];
+  clock_source: ClockSource;
+  simulated: boolean;
 }
 
 export interface Classification {
@@ -272,6 +295,7 @@ export interface EngineState {
   replay: ReplayStatus | null;
   df: DfSetup | null;
   capture: CaptureInfo | null;
+  nodes: RemoteNodeStatus[];
 }
 
 /** What the ESM picture does not know about a radar's receiver, stated explicitly. */

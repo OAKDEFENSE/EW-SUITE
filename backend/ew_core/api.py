@@ -39,12 +39,14 @@ from .models import (
     GridBounds,
     LinkStatus,
     NodeInfo,
+    NodeReport,
     Position,
     RadarAssumptions,
     ReceiverConfig,
     RecordingInfo,
     RecordingStatus,
     RelayGrid,
+    RemoteNodeStatus,
     ReplayStatus,
     RouteExposure,
     RouteExposureRequest,
@@ -213,9 +215,20 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         except (KeyError, ValueError, CaptureError) as exc:
             raise RuntimeError(f"EW_CAPTURE: {exc}") from exc
         log.info("capture source %s (%d channels)", capture_path, capture.n_ch)
+    sim_nodes: list[tuple[str, Position]] = []
+    for spec in filter(None, os.environ.get("EW_REMOTE_NODES", "").split(";")):
+        try:
+            node_id, coords = spec.split(":")
+            lat, lon, *rest = (float(v) for v in coords.split(","))
+        except ValueError as exc:
+            raise RuntimeError(f"EW_REMOTE_NODES: bad entry {spec!r}") from exc
+        sim_nodes.append(
+            (node_id.strip(), Position(lat=lat, lon=lon, alt_m=rest[0] if rest else 0.0))
+        )
     app.state.engine = Engine(
         scenario,
         capture=capture,
+        simulated_nodes=sim_nodes,
         seed=int(seed_env) if seed_env else None,
         terrain=os.environ.get("EW_TERRAIN", "synthetic"),
         library=library,
@@ -292,6 +305,21 @@ def create_app() -> FastAPI:
     @app.get("/api/node", response_model=NodeInfo)
     def node() -> NodeInfo:
         return engine().node
+
+    @app.get("/api/nodes", response_model=list[RemoteNodeStatus])
+    def nodes() -> list[RemoteNodeStatus]:
+        return engine().node_statuses()
+
+    @app.post("/api/nodes/{node_id}/report", response_model=RemoteNodeStatus)
+    def node_report(node_id: str, report: NodeReport) -> RemoteNodeStatus:
+        if report.node_id != node_id:
+            raise HTTPException(status_code=422, detail="node_id in path and body differ")
+        if node_id in engine()._simulated_ids:
+            raise HTTPException(status_code=409, detail="that node id is simulated here")
+        try:
+            return engine().ingest_report(report)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
 
     @app.get("/api/state", response_model=EngineState)
     def state() -> EngineState:
