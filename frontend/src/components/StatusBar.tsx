@@ -1,5 +1,6 @@
 import type { ConnectionState } from "../lib/stream";
 import { formatBearing, formatClock, formatFreq, formatUtc } from "../lib/format";
+import type { Health } from "../lib/api";
 import type { EngineState, RecordingStatus, ScenarioInfo } from "../lib/types";
 import { frameRate, highestThreat } from "../state/store";
 
@@ -15,6 +16,8 @@ interface Props {
   onToggleRecording: () => void;
   onOpenRecordings: () => void;
   onOpenScenarios: () => void;
+  health: Health | null;
+  onSignOut: () => void;
 }
 
 const SOURCE_LABEL = { simulation: "SIM", live: "LIVE", replay: "REPLAY", capture: "CAPTURE" } as const;
@@ -31,6 +34,8 @@ export function StatusBar({
   onToggleRecording,
   onOpenRecordings,
   onOpenScenarios,
+  health,
+  onSignOut,
 }: Props) {
   const tracks = engine?.tracks ?? [];
   const confirmed = tracks.filter((t) => t.status === "confirmed").length;
@@ -133,6 +138,17 @@ export function StatusBar({
           </button>
         </span>
       </div>
+      {health?.auth && (
+        <div className="status-item role" title="Your role on this core">
+          <label>Role</label>
+          <span className="mono">
+            {health.role ?? "—"}{" "}
+            <button type="button" className="link dim" onClick={onSignOut} title="Forget the token">
+              sign out
+            </button>
+          </span>
+        </div>
+      )}
       <div className="status-item library">
         <label>Library</label>
         <button type="button" className="link mono" onClick={onOpenLibrary} title="View, import or export the signal library">

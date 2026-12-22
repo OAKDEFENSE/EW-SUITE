@@ -5,13 +5,15 @@ import { LinksPanel } from "./components/LinksPanel";
 import { RecordingsPanel } from "./components/RecordingsPanel";
 import { CaptureBar, ReplayBar } from "./components/ReplayBar";
 import { ScenarioPanel } from "./components/ScenarioPanel";
+import { TokenPrompt } from "./components/TokenPrompt";
 import { SpectrumPanel } from "./components/SpectrumPanel";
 import { StatusBar } from "./components/StatusBar";
 import { TacticalMap, type RxAltitudeOption } from "./components/TacticalMap";
 import { ThreatBanner } from "./components/ThreatBanner";
 import { TrackDetail } from "./components/TrackDetail";
 import { TrackTable } from "./components/TrackTable";
-import { api } from "./lib/api";
+import { api, type Health } from "./lib/api";
+import { onAuthRequired, setToken } from "./lib/auth";
 import { StreamClient, streamUrl } from "./lib/stream";
 import type {
   CoverageGrid,
@@ -43,6 +45,9 @@ export function App() {
   const [showLibrary, setShowLibrary] = useState(false);
   const [showRecordings, setShowRecordings] = useState(false);
   const [showScenarios, setShowScenarios] = useState(false);
+  const [needToken, setNeedToken] = useState(false);
+  const [tokenMessage, setTokenMessage] = useState<string | null>(null);
+  const [health, setHealth] = useState<Health | null>(null);
   const [recording, setRecording] = useState<RecordingStatus | null>(null);
   const clientRef = useRef<StreamClient | null>(null);
 
@@ -77,6 +82,46 @@ export function App() {
     reloadLibrary();
     reloadScenarios();
   }, [reloadLibrary, reloadScenarios]);
+
+  // Authentication: any 401 (HTTP or WebSocket close 4401) opens the token prompt.
+  useEffect(() => onAuthRequired(() => setNeedToken(true)), []);
+
+  const refreshHealth = useCallback(() => {
+    api.health().then(setHealth).catch(() => undefined);
+  }, []);
+
+  useEffect(refreshHealth, [refreshHealth]);
+
+  const submitToken = useCallback(
+    async (token: string) => {
+      setToken(token);
+      try {
+        const h = await api.health();
+        if (h.auth && h.role === null) {
+          setToken(null);
+          setTokenMessage("That token was not accepted.");
+          return;
+        }
+        setHealth(h);
+        setNeedToken(false);
+        setTokenMessage(null);
+        setError(null);
+        clientRef.current?.restart();
+        reloadLibrary();
+        reloadScenarios();
+      } catch (e) {
+        setTokenMessage(String(e instanceof Error ? e.message : e));
+      }
+    },
+    [reloadLibrary, reloadScenarios],
+  );
+
+  const signOut = useCallback(() => {
+    setToken(null);
+    setHealth(null);
+    setNeedToken(true);
+    clientRef.current?.restart();
+  }, []);
 
   const selectTrack = useCallback((id: string | null) => dispatch({ type: "select", trackId: id }), []);
 
@@ -277,7 +322,10 @@ export function App() {
         onToggleRecording={() => void toggleRecording()}
         onOpenRecordings={() => setShowRecordings(true)}
         onOpenScenarios={() => setShowScenarios(true)}
+        health={health}
+        onSignOut={signOut}
       />
+      {needToken && <TokenPrompt onSubmit={(t) => void submitToken(t)} message={tokenMessage} />}
       {showScenarios && (
         <ScenarioPanel
           scenarios={scenarios}

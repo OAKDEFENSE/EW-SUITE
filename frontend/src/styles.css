@@ -85,6 +85,9 @@ input { font-family: var(--mono); }
 .status-item.scenario label { width: 100%; }
 .status-item.scenario .link { color: var(--accent); }
 tr.selected td { background: rgba(120, 180, 255, 0.08); }
+.token-prompt { width: min(460px, 100%); }
+.token-form { display: flex; flex-direction: column; gap: 10px; padding: 12px; }
+.token-form input { font: inherit; font-family: var(--mono); padding: 6px 8px; background: var(--panel-2); color: var(--text); border: 1px solid var(--line); border-radius: 3px; }
 .modal-narrow { width: min(980px, 100%); }
 .threat-pill span { font-weight: 700; letter-spacing: 0.06em; }
 .threat-pill.threat-none span { color: var(--none); }

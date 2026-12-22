@@ -128,6 +128,11 @@ docker compose up --build       # console on http://localhost:8080
   document. Export a built-in one from the console, edit it and import it back, or drop
   files in `EW_SCENARIOS_DIR` to load at start-up. Validated against a published schema
   (`/api/scenarios/schema`); starter file in `backend/scenarios/example-scenario.json`.
+- **Authentication and roles**: set `EW_OPERATOR_TOKEN` and/or `EW_VIEWER_TOKEN` and every
+  API call and the state stream require a bearer token. Operators control the receiver,
+  scenarios, blue network, recordings and replay; viewers read the picture and download
+  exports. With neither set the core is open for development and `/api/health` says so. The
+  console asks for the token when the core refuses it and keeps it for the browser tab.
 - **Recording and replay**: press ● REC to write the stream to a JSON Lines file on the
   server (gzip by default); open *files ▸* to list recordings and replay one with pause,
   seek and 0.5–8× speed. Every frame carries a `source` label (`simulation`, `live` or
@@ -212,6 +217,8 @@ CI runs the same on every push and pull request (`.github/workflows/ci.yml`).
 | `EW_LIBRARY` | shipped set | Path to a JSON signal library to load at startup |
 | `EW_TERRAIN` | `synthetic` | `flat`, `synthetic`, or `hgt:/path/to/tiles` for real elevation data |
 | `EW_RECORDINGS_DIR` | `recordings` | Where recordings are written and listed from |
+| `EW_OPERATOR_TOKEN` | unset | Bearer token granting the operator role (all endpoints) |
+| `EW_VIEWER_TOKEN` | unset | Bearer token granting the viewer role (reads and the stream only) |
 | `EW_CAPTURE` | unset | Multichannel `.npy` capture to use as the receiver source |
 | `EW_CAPTURE_FS`, `EW_CAPTURE_CENTRE_HZ` | required with `EW_CAPTURE` | Sample rate and centre frequency of the capture |
 | `EW_CAPTURE_GEOM` | `uca:5:half` | Array geometry of the capture's channels (`ula:N:D`, `uca:N:R`, `...:half`) |
@@ -240,4 +247,4 @@ backend with `EW_TERRAIN=hgt:/path/to/tiles`. Missing tiles read as sea level.
 - Hardware receiver adapter (SoapySDR / vendor ESM API) implementing the
   `acquire()` contract live, as `capture.py` does from a file.
 - FDOA and TDOA/FDOA hybrid for moving nodes.
-- Authentication and role separation for the console.
+- Token rotation and per-user identities on top of the two-role scheme.

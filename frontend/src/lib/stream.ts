@@ -1,3 +1,4 @@
+import { getToken, notifyAuthRequired } from "./auth";
 import type { StreamMessage } from "./types";
 
 export type ConnectionState = "connecting" | "open" | "closed";
@@ -31,6 +32,16 @@ export class StreamClient {
     this.ws = null;
   }
 
+  /** Reconnect now, e.g. after a token was entered. */
+  restart(): void {
+    if (this.timer !== null) window.clearTimeout(this.timer);
+    this.ws?.close();
+    this.ws = null;
+    this.attempt = 0;
+    this.stopped = false;
+    this.connect();
+  }
+
   send(payload: unknown): boolean {
     if (this.ws?.readyState === WebSocket.OPEN) {
       this.ws.send(JSON.stringify(payload));
@@ -41,7 +52,8 @@ export class StreamClient {
 
   private connect(): void {
     this.handlers.onState("connecting");
-    const ws = new WebSocket(this.url);
+    const token = getToken();
+    const ws = new WebSocket(token ? `${this.url}${this.url.includes("?") ? "&" : "?"}token=${encodeURIComponent(token)}` : this.url);
     this.ws = ws;
     ws.onopen = () => {
       this.attempt = 0;
@@ -54,8 +66,12 @@ export class StreamClient {
         console.warn("bad stream message", err);
       }
     };
-    ws.onclose = () => {
+    ws.onclose = (ev) => {
       this.handlers.onState("closed");
+      if (ev.code === 4401) {
+        notifyAuthRequired();
+        return; // restart() after a token is entered
+      }
       if (!this.stopped) this.scheduleReconnect();
     };
     ws.onerror = () => ws.close();

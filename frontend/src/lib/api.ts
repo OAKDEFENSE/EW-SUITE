@@ -17,11 +17,23 @@ import type {
   TerrainInfo,
 } from "./types";
 
+import { authHeaders, notifyAuthRequired } from "./auth";
+
+export interface Health {
+  status: string;
+  version: string;
+  scenario: string;
+  tick_hz: number;
+  auth: boolean;
+  role: "operator" | "viewer" | null;
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(path, {
-    headers: { "Content-Type": "application/json" },
     ...init,
+    headers: { "Content-Type": "application/json", ...authHeaders(), ...(init?.headers ?? {}) },
   });
+  if (res.status === 401) notifyAuthRequired();
   if (!res.ok) {
     const text = await res.text();
     throw new Error(`${res.status} ${res.statusText}: ${text}`);
@@ -37,6 +49,7 @@ export interface LibraryImportResult {
 }
 
 export const api = {
+  health: () => request<Health>("/api/health"),
   state: () => request<EngineState>("/api/state"),
   library: () => request<SignalLibraryEntry[]>("/api/library"),
   libraryExportUrl: "/api/library/export",

@@ -11,12 +11,21 @@ from collections.abc import AsyncIterator
 from pathlib import Path
 from typing import Any, Literal
 
-from fastapi import FastAPI, HTTPException, Query, WebSocket, WebSocketDisconnect
+from fastapi import (
+    Depends,
+    FastAPI,
+    HTTPException,
+    Query,
+    Request,
+    WebSocket,
+    WebSocketDisconnect,
+)
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import Response
 from pydantic import BaseModel
 
 from . import __version__
+from .auth import AuthConfig, Role, require_role, websocket_role
 from .capture import CaptureError, CaptureReceiver
 from .engine import Engine
 from .kmz import build_kmz
@@ -84,6 +93,8 @@ class Health(BaseModel):
     version: str
     scenario: str
     tick_hz: float
+    auth: bool
+    role: Role | None = None
 
 
 class ReceiverUpdate(BaseModel):
@@ -259,8 +270,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         app.state.engine.close()
 
 
-def create_app() -> FastAPI:
+def create_app(auth: AuthConfig | None = None) -> FastAPI:
     app = FastAPI(title="EW Suite core", version=__version__, lifespan=lifespan)
+    app.state.auth = auth if auth is not None else AuthConfig.from_env()
     app.add_middleware(
         CORSMiddleware,
         allow_origins=os.environ.get("EW_CORS_ORIGINS", "*").split(","),
@@ -270,6 +282,16 @@ def create_app() -> FastAPI:
 
     def engine() -> Engine:
         return app.state.engine
+
+    def viewer(request: Request) -> Role:
+        return require_role(app.state.auth, request, Role.VIEWER)
+
+    def operator(request: Request) -> Role:
+        return require_role(app.state.auth, request, Role.OPERATOR)
+
+    # Every /api route except health needs at least the viewer role; writes need operator.
+    READ = [Depends(viewer)]
+    WRITE = [Depends(operator)]
 
     def require_live() -> None:
         if app.state.player is not None:
@@ -297,20 +319,28 @@ def create_app() -> FastAPI:
         )
 
     @app.get("/api/health", response_model=Health)
-    def health() -> Health:
+    def health(request: Request) -> Health:
+        cfg: AuthConfig = app.state.auth
+        header = request.headers.get("authorization", "")
+        token = header[7:].strip() if header.lower().startswith("bearer ") else None
         return Health(
-            status="ok", version=__version__, scenario=engine().scenario_name, tick_hz=TICK_HZ
+            status="ok",
+            version=__version__,
+            scenario=engine().scenario_name,
+            tick_hz=TICK_HZ,
+            auth=cfg.enabled,
+            role=cfg.role_for(token) if cfg.enabled else Role.OPERATOR,
         )
 
-    @app.get("/api/node", response_model=NodeInfo)
+    @app.get("/api/node", response_model=NodeInfo, dependencies=READ)
     def node() -> NodeInfo:
         return engine().node
 
-    @app.get("/api/nodes", response_model=list[RemoteNodeStatus])
+    @app.get("/api/nodes", response_model=list[RemoteNodeStatus], dependencies=READ)
     def nodes() -> list[RemoteNodeStatus]:
         return engine().node_statuses()
 
-    @app.post("/api/nodes/{node_id}/report", response_model=RemoteNodeStatus)
+    @app.post("/api/nodes/{node_id}/report", response_model=RemoteNodeStatus, dependencies=WRITE)
     def node_report(node_id: str, report: NodeReport) -> RemoteNodeStatus:
         if report.node_id != node_id:
             raise HTTPException(status_code=422, detail="node_id in path and body differ")
@@ -321,34 +351,34 @@ def create_app() -> FastAPI:
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
 
-    @app.get("/api/state", response_model=EngineState)
+    @app.get("/api/state", response_model=EngineState, dependencies=READ)
     def state() -> EngineState:
         return EngineState.model_validate(_current_payload(app)["data"])
 
-    @app.get("/api/tracks", response_model=list[EmitterTrack])
+    @app.get("/api/tracks", response_model=list[EmitterTrack], dependencies=READ)
     def tracks() -> list[EmitterTrack]:
         return engine().tracks
 
-    @app.get("/api/tracks/{track_id}", response_model=EmitterTrack)
+    @app.get("/api/tracks/{track_id}", response_model=EmitterTrack, dependencies=READ)
     def track(track_id: str) -> EmitterTrack:
         t = engine().tracker.get(track_id)
         if t is None:
             raise HTTPException(status_code=404, detail="track not found")
         return t
 
-    @app.get("/api/alerts", response_model=list[Alert])
+    @app.get("/api/alerts", response_model=list[Alert], dependencies=READ)
     def alerts() -> list[Alert]:
         return list(engine().alerts)
 
-    @app.get("/api/library", response_model=list[SignalLibraryEntry])
+    @app.get("/api/library", response_model=list[SignalLibraryEntry], dependencies=READ)
     def library() -> list[SignalLibraryEntry]:
         return engine().library
 
-    @app.get("/api/library/schema")
+    @app.get("/api/library/schema", dependencies=READ)
     def library_schema_endpoint() -> dict[str, Any]:
         return library_schema()
 
-    @app.get("/api/library/export")
+    @app.get("/api/library/export", dependencies=READ)
     def library_export() -> Response:
         return Response(
             content=dump_library(engine().library),
@@ -356,7 +386,7 @@ def create_app() -> FastAPI:
             headers={"Content-Disposition": 'attachment; filename="ew-signal-library.json"'},
         )
 
-    @app.post("/api/library/import", response_model=LibraryImportResult)
+    @app.post("/api/library/import", response_model=LibraryImportResult, dependencies=WRITE)
     def library_import(body: LibraryImport) -> LibraryImportResult:
         require_live()
         try:
@@ -372,15 +402,15 @@ def create_app() -> FastAPI:
             ids=[e.id for e in incoming],
         )
 
-    @app.get("/api/scenarios", response_model=list[ScenarioInfo])
+    @app.get("/api/scenarios", response_model=list[ScenarioInfo], dependencies=READ)
     def scenarios() -> list[ScenarioInfo]:
         return engine().list_scenarios()
 
-    @app.get("/api/scenarios/schema")
+    @app.get("/api/scenarios/schema", dependencies=READ)
     def scenarios_schema() -> dict[str, Any]:
         return scenario_schema()
 
-    @app.post("/api/scenarios/import", response_model=ScenarioInfo)
+    @app.post("/api/scenarios/import", response_model=ScenarioInfo, dependencies=WRITE)
     def scenarios_import(body: ScenarioImport) -> ScenarioInfo:
         require_live()
         try:
@@ -392,7 +422,7 @@ def create_app() -> FastAPI:
             engine().load_scenario(doc.name)
         return info
 
-    @app.get("/api/scenarios/{name}/export")
+    @app.get("/api/scenarios/{name}/export", dependencies=READ)
     def scenario_export(name: str) -> Response:
         sc = engine().scenarios.get(name)
         if sc is None:
@@ -403,7 +433,7 @@ def create_app() -> FastAPI:
             headers={"Content-Disposition": f'attachment; filename="{name}.json"'},
         )
 
-    @app.post("/api/scenarios/{name}/load", response_model=EngineState)
+    @app.post("/api/scenarios/{name}/load", response_model=EngineState, dependencies=WRITE)
     def load_scenario(name: str) -> EngineState:
         require_live()
         try:
@@ -414,11 +444,11 @@ def create_app() -> FastAPI:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
         return engine().state()
 
-    @app.get("/api/receiver", response_model=ReceiverConfig)
+    @app.get("/api/receiver", response_model=ReceiverConfig, dependencies=READ)
     def receiver() -> ReceiverConfig:
         return engine().receiver
 
-    @app.put("/api/receiver", response_model=ReceiverConfig)
+    @app.put("/api/receiver", response_model=ReceiverConfig, dependencies=WRITE)
     def set_receiver(update: ReceiverUpdate) -> ReceiverConfig:
         require_live()
         current = engine().receiver
@@ -428,15 +458,15 @@ def create_app() -> FastAPI:
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
 
-    @app.get("/api/terrain", response_model=TerrainInfo)
+    @app.get("/api/terrain", response_model=TerrainInfo, dependencies=READ)
     def terrain() -> TerrainInfo:
         return engine().terrain_info()
 
-    @app.get("/api/terrain/elevation")
+    @app.get("/api/terrain/elevation", dependencies=READ)
     def terrain_elevation(lat: float, lon: float) -> dict[str, float]:
         return {"lat": lat, "lon": lon, "elevation_m": engine().propagation.ground_m(lat, lon)}
 
-    @app.get("/api/terrain/grid", response_model=TerrainGrid)
+    @app.get("/api/terrain/grid", response_model=TerrainGrid, dependencies=READ)
     def terrain_grid(
         south: float,
         west: float,
@@ -451,11 +481,11 @@ def create_app() -> FastAPI:
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
 
-    @app.post("/api/coverage", response_model=CoverageGrid)
+    @app.post("/api/coverage", response_model=CoverageGrid, dependencies=WRITE)
     def coverage(req: CoverageRequest) -> CoverageGrid:
         return engine().coverage(req)
 
-    @app.get("/api/tracks/{track_id}/coverage", response_model=CoverageGrid)
+    @app.get("/api/tracks/{track_id}/coverage", response_model=CoverageGrid, dependencies=READ)
     def track_coverage(
         track_id: str,
         rx_alt_m: float | None = Query(default=None, ge=0),
@@ -473,7 +503,9 @@ def create_app() -> FastAPI:
             raise HTTPException(status_code=409, detail="track has no geolocation fix yet")
         return grid
 
-    @app.get("/api/tracks/{track_id}/detectability", response_model=DetectabilityGrid)
+    @app.get(
+        "/api/tracks/{track_id}/detectability", response_model=DetectabilityGrid, dependencies=READ
+    )
     def track_detectability(
         track_id: str,
         rcs_m2: float = Query(default=1.0, gt=0.0, le=1e5),
@@ -514,23 +546,23 @@ def create_app() -> FastAPI:
             raise HTTPException(status_code=409, detail="track has no geolocation fix yet")
         return grid
 
-    @app.get("/api/blue", response_model=BlueNetwork)
+    @app.get("/api/blue", response_model=BlueNetwork, dependencies=READ)
     def blue() -> BlueNetwork:
         return engine().blue
 
-    @app.put("/api/blue", response_model=BlueNetwork)
+    @app.put("/api/blue", response_model=BlueNetwork, dependencies=WRITE)
     def set_blue(network: BlueNetwork) -> BlueNetwork:
         require_live()
         return engine().set_blue(network)
 
-    @app.post("/api/routes/exposure", response_model=RouteExposure)
+    @app.post("/api/routes/exposure", response_model=RouteExposure, dependencies=WRITE)
     def routes_exposure(req: RouteExposureRequest) -> RouteExposure:
         for lat, lon in req.waypoints:
             if not (-90 <= lat <= 90 and -180 <= lon <= 180):
                 raise HTTPException(status_code=422, detail="waypoint out of range")
         return engine().route_exposure(req)
 
-    @app.get("/api/export/kmz")
+    @app.get("/api/export/kmz", dependencies=READ)
     def export_kmz(
         coverage_track: str | None = Query(
             default=None, description="Track id for a coverage overlay"
@@ -561,11 +593,11 @@ def create_app() -> FastAPI:
         )
 
     # ------------------------------------------------------- recording / replay
-    @app.get("/api/recording", response_model=RecordingStatus)
+    @app.get("/api/recording", response_model=RecordingStatus, dependencies=READ)
     def recording() -> RecordingStatus:
         return recording_status()
 
-    @app.post("/api/recording/start", response_model=RecordingStatus)
+    @app.post("/api/recording/start", response_model=RecordingStatus, dependencies=WRITE)
     def recording_start(body: RecordingStart | None = None) -> RecordingStatus:
         require_live()
         if app.state.recorder is not None:
@@ -581,7 +613,7 @@ def create_app() -> FastAPI:
         log.info("recording to %s", path)
         return recording_status()
 
-    @app.post("/api/recording/stop", response_model=RecordingInfo)
+    @app.post("/api/recording/stop", response_model=RecordingInfo, dependencies=WRITE)
     def recording_stop() -> RecordingInfo:
         rec: Recorder | None = app.state.recorder
         if rec is None:
@@ -591,16 +623,16 @@ def create_app() -> FastAPI:
         log.info("recording closed: %s (%d frames)", info.name, info.frames)
         return info
 
-    @app.get("/api/recordings", response_model=list[RecordingInfo])
+    @app.get("/api/recordings", response_model=list[RecordingInfo], dependencies=READ)
     def recordings() -> list[RecordingInfo]:
         return list_recordings(app.state.recordings_dir)
 
-    @app.get("/api/replay", response_model=ReplayStatus | None)
+    @app.get("/api/replay", response_model=ReplayStatus | None, dependencies=READ)
     def replay() -> ReplayStatus | None:
         player: Player | None = app.state.player
         return player.status() if player is not None else None
 
-    @app.post("/api/replay/start", response_model=ReplayStatus)
+    @app.post("/api/replay/start", response_model=ReplayStatus, dependencies=WRITE)
     def replay_start(body: ReplayStart) -> ReplayStatus:
         if app.state.recorder is not None:
             raise HTTPException(status_code=409, detail="stop recording before replaying")
@@ -617,7 +649,7 @@ def create_app() -> FastAPI:
         log.info("replaying %s (%d frames)", path.name, len(recording.frames))
         return app.state.player.status()
 
-    @app.post("/api/replay/control", response_model=ReplayStatus)
+    @app.post("/api/replay/control", response_model=ReplayStatus, dependencies=WRITE)
     def replay_control(body: ReplayControl) -> ReplayStatus:
         player: Player | None = app.state.player
         if player is None:
@@ -633,7 +665,7 @@ def create_app() -> FastAPI:
             player.playing = body.playing
         return player.status()
 
-    @app.post("/api/replay/stop", response_model=EngineState)
+    @app.post("/api/replay/stop", response_model=EngineState, dependencies=WRITE)
     def replay_stop() -> EngineState:
         if app.state.player is None:
             raise HTTPException(status_code=409, detail="no replay active")
@@ -641,11 +673,11 @@ def create_app() -> FastAPI:
         log.info("replay stopped; live picture resumed")
         return engine().state()
 
-    @app.get("/api/links", response_model=list[LinkStatus])
+    @app.get("/api/links", response_model=list[LinkStatus], dependencies=READ)
     def links() -> list[LinkStatus]:
         return engine().links
 
-    @app.get("/api/links/{link_id}/relay-grid", response_model=RelayGrid)
+    @app.get("/api/links/{link_id}/relay-grid", response_model=RelayGrid, dependencies=READ)
     def relay_grid(
         link_id: str,
         relay_alt_m: float = Query(default=300.0, ge=0),
@@ -666,6 +698,10 @@ def create_app() -> FastAPI:
 
     @app.websocket("/ws/stream")
     async def stream(ws: WebSocket) -> None:
+        role = websocket_role(app.state.auth, ws)
+        if role is None:
+            await ws.close(code=4401, reason="authentication required")
+            return
         await ws.accept()
         bc: Broadcaster = app.state.broadcaster
         bc.clients.add(ws)
@@ -675,7 +711,11 @@ def create_app() -> FastAPI:
             while True:
                 # Clients may send pings or retune requests.
                 msg = await ws.receive_json()
-                if msg.get("type") == "retune" and app.state.player is None:
+                if (
+                    msg.get("type") == "retune"
+                    and app.state.player is None
+                    and role == Role.OPERATOR
+                ):
                     update = ReceiverUpdate.model_validate(msg.get("data", {}))
                     set_receiver(update)
         except WebSocketDisconnect:
