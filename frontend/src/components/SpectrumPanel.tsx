@@ -166,13 +166,18 @@ export function SpectrumPanel({ spectrum, receiver, tracks, selectedTrackId, onS
     const span = spectrum.stop_hz - spectrum.start_hz;
     ctx.fillStyle = "#8a9aab";
     ctx.strokeStyle = "#2a3744";
-    for (const f of niceTicks(spectrum.start_hz, spectrum.stop_hz)) {
+    const ticks = niceTicks(spectrum.start_hz, spectrum.stop_hz);
+    const stepHz = ticks.length > 1 ? ticks[1] - ticks[0] : span;
+    for (const f of ticks) {
       const x = Math.round(((f - spectrum.start_hz) / span) * W) + 0.5;
       ctx.beginPath();
       ctx.moveTo(x, H - 14);
       ctx.lineTo(x, H);
       ctx.stroke();
-      const label = formatFreq(f, f >= 1e9 ? 1 : 0);
+      // Enough digits that neighbouring ticks differ, whatever the span.
+      const unit = f >= 1e9 ? 1e9 : f >= 1e6 ? 1e6 : 1e3;
+      const digits = Math.min(6, Math.max(f >= 1e9 ? 1 : 0, Math.ceil(-Math.log10(stepHz / unit))));
+      const label = formatFreq(f, digits);
       ctx.fillText(label, Math.min(W - 44, x + 3), H - 4);
     }
 
