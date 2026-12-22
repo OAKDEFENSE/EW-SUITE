@@ -395,6 +395,17 @@ export function TacticalMap({
       <div className="panel-head">
         <h2>Tactical picture</h2>
         <div className="map-controls">
+          <a
+            className="button-link"
+            href={api.kmzExportUrl({
+              coverageTrack: coverageEnabled && coverageAvailable ? selectedTrackId : null,
+              ...(rxAltitude === "ownship" ? {} : { rxAltM: rxAltitude === "agl50" ? 50 : 500, rxAltRef: "agl" }),
+            })}
+            download
+            title="Download the current picture as KMZ for Google Earth or ATAK (includes the coverage overlay when shown)"
+          >
+            KMZ
+          </a>
           <button
             type="button"
             className={showTerrain ? "active" : ""}

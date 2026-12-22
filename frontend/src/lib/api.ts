@@ -48,6 +48,14 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ scenario, load }),
     }),
+  kmzExportUrl: (opts: { coverageTrack?: string | null; rxAltM?: number; rxAltRef?: AltitudeRef } = {}) => {
+    const q = new URLSearchParams();
+    if (opts.coverageTrack) q.set("coverage_track", opts.coverageTrack);
+    if (opts.rxAltM !== undefined) q.set("rx_alt_m", String(opts.rxAltM));
+    if (opts.rxAltRef) q.set("rx_alt_ref", opts.rxAltRef);
+    const qs = q.toString();
+    return `/api/export/kmz${qs ? `?${qs}` : ""}`;
+  },
   scenarioExportUrl: (name: string) => `/api/scenarios/${encodeURIComponent(name)}/export`,
   loadScenario: (name: string) =>
     request<EngineState>(`/api/scenarios/${encodeURIComponent(name)}/load`, { method: "POST" }),

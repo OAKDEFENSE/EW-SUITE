@@ -6,6 +6,7 @@ import asyncio
 import contextlib
 import logging
 import os
+import time
 from collections.abc import AsyncIterator
 from pathlib import Path
 from typing import Any, Literal
@@ -17,6 +18,7 @@ from pydantic import BaseModel
 
 from . import __version__
 from .engine import Engine
+from .kmz import build_kmz
 from .library import (
     LibraryError,
     dump_library,
@@ -422,6 +424,36 @@ def create_app() -> FastAPI:
     def set_blue(network: BlueNetwork) -> BlueNetwork:
         require_live()
         return engine().set_blue(network)
+
+    @app.get("/api/export/kmz")
+    def export_kmz(
+        coverage_track: str | None = Query(
+            default=None, description="Track id for a coverage overlay"
+        ),
+        rx_alt_m: float | None = Query(default=None, ge=0),
+        rx_alt_ref: str = Query(default="agl", pattern="^(agl|msl)$"),
+        radius_km: float = Query(default=60.0, gt=1.0, le=300.0),
+    ) -> Response:
+        state_now = EngineState.model_validate(_current_payload(app)["data"])
+        grid = None
+        label = "Coverage"
+        if coverage_track:
+            try:
+                grid = engine().track_coverage(
+                    coverage_track, rx_alt_m=rx_alt_m, rx_alt_ref=rx_alt_ref, radius_km=radius_km
+                )
+            except KeyError as exc:
+                raise HTTPException(status_code=404, detail="track not found") from exc
+            if grid is None:
+                raise HTTPException(status_code=409, detail="track has no geolocation fix yet")
+            label = f"Coverage {coverage_track}"
+        stamp = time.strftime("%Y%m%dT%H%M%SZ", time.gmtime(state_now.time))
+        filename = f"ew-picture-{stamp}-{state_now.source}.kmz"
+        return Response(
+            content=build_kmz(state_now, grid, label),
+            media_type="application/vnd.google-earth.kmz",
+            headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+        )
 
     # ------------------------------------------------------- recording / replay
     @app.get("/api/recording", response_model=RecordingStatus)

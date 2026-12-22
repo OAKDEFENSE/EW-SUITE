@@ -257,3 +257,12 @@ def test_record_then_replay(rec_client, tmp_path):
     assert c.post("/api/replay/stop").status_code == 409
     assert c.get("/api/state").json()["source"] == "simulation"
     assert c.post("/api/replay/control", json={"playing": True}).status_code == 409
+
+
+def test_kmz_export(client):
+    r = client.get("/api/export/kmz")
+    assert r.status_code == 200
+    assert r.headers["content-type"].startswith("application/vnd.google-earth.kmz")
+    assert "simulation.kmz" in r.headers["content-disposition"]
+    assert r.content[:2] == b"PK"
+    assert client.get("/api/export/kmz", params={"coverage_track": "E-999"}).status_code == 404

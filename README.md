@@ -83,6 +83,11 @@ docker compose up --build       # console on http://localhost:8080
 - **Signal library as data**: 17 notional entries ship as JSON; operators load their own
   with `EW_LIBRARY=/path.json` or import and export from the console at runtime, with
   schema and consistency validation. Format in `backend/library/README.md`.
+- **KMZ export**: one click on the map writes the current picture for Google Earth or ATAK:
+  ownship, every track's fix, error circle and line of bearing coloured by threat, the blue
+  network with link states, and the selected emitter's coverage raster as a ground overlay.
+  The document names its data source (simulation, live or replay) so the file says what it
+  is wherever it ends up.
 - **Track detail**: smoothed parameters, PRF, library match notes, geolocation,
   range to fix.
 - **Alerts**: new emitter, threat, geolocation fix, track lost, system. High threats
@@ -149,6 +154,7 @@ docker compose up --build       # console on http://localhost:8080
 | GET / PUT | `/api/blue` | Blue-force network (nodes and links); PUT replaces it |
 | GET | `/api/links` | Current link budgets and states |
 | GET | `/api/links/{id}/relay-grid` | Two-hop margin raster for candidate relay sites |
+| GET | `/api/export/kmz` | KMZ of the current picture; `coverage_track=<id>` adds a coverage overlay |
 | GET | `/api/recording`, POST `/api/recording/start`, `/api/recording/stop` | Recorder status and control |
 | GET | `/api/recordings` | Recordings on the server with scenario, length, frame count |
 | GET | `/api/replay`, POST `/api/replay/start`, `/api/replay/control`, `/api/replay/stop` | Replay a recording (`playing`, `speed`, `seek_s`); live writes return 409 while replaying |
@@ -191,7 +197,6 @@ backend with `EW_TERRAIN=hgt:/path/to/tiles`. Missing tiles read as sea level.
 ## Roadmap
 
 - Route exposure scoring against surveillance and fire control radar coverage.
-- KMZ export of tracks, fixes, bearing lines and coverage rasters.
 - Hardware receiver adapter (SoapySDR / vendor ESM API) implementing the
   `acquire()` contract.
 - Multi-platform bearing fusion and TDOA geolocation.
