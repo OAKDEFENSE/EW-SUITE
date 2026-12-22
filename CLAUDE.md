@@ -33,6 +33,9 @@ pipeline (simulated receiver → detector → tracker/geolocation/classifier →
 - `evaluate.py` scores the pipeline against simulation truth (`SimEmitter.truth_class`,
   positions). Keep truth on the simulation side only; detector, tracker and classifier never
   see it. Evaluation output is always labelled `simulation`.
+- Scenarios are data too: `scenarios.py` defines the JSON document, validates it and builds
+  `simulation.Scenario` objects from it. Built-ins stay in `simulation.build_scenarios` and
+  must round-trip through the document format (tested).
 - The signal library is data: `backend/ew_core/data/default_library.json`, loaded and
   validated by `library.py`. Add or change entries there, not in Python. Entries are notional
   and unclassified. Do not add real system parameters. Format: `backend/library/README.md`.

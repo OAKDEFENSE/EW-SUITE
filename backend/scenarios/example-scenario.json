@@ -1,0 +1,115 @@
+{
+  "format": "ew-scenario",
+  "version": 1,
+  "name": "example_harbour",
+  "title": "Example: harbour approach",
+  "description": "Starter scenario file: copy, rename and edit. Two benign emitters and a slow ship.",
+  "noise_floor_dbm": -100.0,
+  "route": {
+    "waypoints": [
+      [
+        55.6,
+        -0.6
+      ],
+      [
+        55.8,
+        -0.6
+      ],
+      [
+        55.8,
+        -1.0
+      ],
+      [
+        55.6,
+        -1.0
+      ]
+    ],
+    "speed_kt": 180.0,
+    "alt_m": 2500.0
+  },
+  "emitters": [
+    {
+      "id": "SIM-ASR",
+      "name": "Coastal air surveillance radar",
+      "lat": 55.35,
+      "lon": -1.55,
+      "freq_hz": 2950000000.0,
+      "bandwidth_hz": 2000000.0,
+      "eirp_dbm": 95.0,
+      "pulsed": true,
+      "pri_us": 1100.0,
+      "pw_us": 8.0,
+      "scan_period_s": 12.0,
+      "beamwidth_deg": 2.0,
+      "sidelobe_db": -25.0,
+      "duty_cycle": 1.0,
+      "burst_period_s": 10.0,
+      "speed_mps": 0.0,
+      "heading_deg": 0.0,
+      "alt_m": 10.0,
+      "start_time_s": 0.0,
+      "truth_class": "surveillance_radar"
+    },
+    {
+      "id": "SIM-NAV",
+      "name": "Fishing vessel navigation radar",
+      "lat": 55.7,
+      "lon": -0.8,
+      "freq_hz": 9440000000.0,
+      "bandwidth_hz": 10000000.0,
+      "eirp_dbm": 72.0,
+      "pulsed": true,
+      "pri_us": 800.0,
+      "pw_us": 0.25,
+      "scan_period_s": 3.0,
+      "beamwidth_deg": 2.0,
+      "sidelobe_db": -25.0,
+      "duty_cycle": 1.0,
+      "burst_period_s": 10.0,
+      "speed_mps": 4.0,
+      "heading_deg": 20.0,
+      "alt_m": 10.0,
+      "start_time_s": 0.0,
+      "truth_class": "navigation_radar"
+    }
+  ],
+  "blue_network": {
+    "nodes": [
+      {
+        "id": "OWN",
+        "name": "Patrol aircraft",
+        "kind": "ownship",
+        "position": null,
+        "alt_ref": "agl",
+        "antenna_gain_dbi": 2.0,
+        "noise_figure_db": 5.0
+      },
+      {
+        "id": "GCS",
+        "name": "Range control",
+        "kind": "ground",
+        "position": {
+          "lat": 55.42,
+          "lon": -1.58,
+          "alt_m": 15.0
+        },
+        "alt_ref": "agl",
+        "antenna_gain_dbi": 8.0,
+        "noise_figure_db": 5.0
+      }
+    ],
+    "links": [
+      {
+        "id": "ADL",
+        "name": "Aircraft data link",
+        "tx": "OWN",
+        "rx": "GCS",
+        "freq_hz": 1050000000.0,
+        "bandwidth_hz": 3000000.0,
+        "tx_power_dbm": 47.0,
+        "tx_gain_dbi": 3.0,
+        "required_snr_db": 10.0
+      }
+    ]
+  }
+}

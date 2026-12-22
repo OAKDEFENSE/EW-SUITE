@@ -36,7 +36,8 @@ from .models import (
     ThreatLevel,
 )
 from .propagation import PropagationModel
-from .simulation import RfEnvironment, build_scenarios
+from .scenarios import ScenarioDoc, scenario_from_doc
+from .simulation import RfEnvironment, Scenario, build_scenarios
 from .terrain import Terrain, load_terrain
 from .tracker import ASSUMED_EMITTER_AGL_M, Tracker, TrackEvent, TrackEventKind
 
@@ -67,6 +68,7 @@ class Engine:
         self.node = NodeInfo(node_id=node_id, clock_source=ClockSource.SIMULATION)
         self.event_log: EventLog | None = EventLog(event_log, self.node) if event_log else None
         self.receiver = ReceiverConfig()
+        self._imported: dict[str, ScenarioDoc] = {}
         self.scenarios = build_scenarios()
         self.terrain: Terrain = (
             terrain if not isinstance(terrain, str | None) else load_terrain(terrain)
@@ -102,11 +104,24 @@ class Engine:
     def list_scenarios(self) -> list[ScenarioInfo]:
         return [s.info() for s in self.scenarios.values()]
 
+    def _catalogue(self) -> dict[str, Scenario]:
+        """Fresh scenario objects: built-ins from Python, imports from their documents."""
+        cat = build_scenarios()
+        for name, doc in self._imported.items():
+            cat[name] = scenario_from_doc(doc)
+        return cat
+
+    def add_scenario(self, doc: ScenarioDoc) -> ScenarioInfo:
+        """Add or replace a scenario in the catalogue without loading it."""
+        self._imported[doc.name] = doc
+        self.scenarios = self._catalogue()
+        return self.scenarios[doc.name].info()
+
     def load_scenario(self, name: str) -> None:
         if name not in self.scenarios:
             raise KeyError(name)
         # Rebuild so a reloaded scenario starts from its initial geometry.
-        self.scenarios = build_scenarios()
+        self.scenarios = self._catalogue()
         self.scenario_name = name
         self.env = RfEnvironment(self.scenarios[name], seed=self._seed, terrain=self.terrain)
         self.blue = self.env.scenario.blue_network.model_copy(deep=True)

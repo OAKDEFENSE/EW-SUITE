@@ -43,6 +43,12 @@ export const api = {
       body: JSON.stringify({ library, mode }),
     }),
   scenarios: () => request<ScenarioInfo[]>("/api/scenarios"),
+  importScenario: (scenario: unknown, load: boolean) =>
+    request<ScenarioInfo>("/api/scenarios/import", {
+      method: "POST",
+      body: JSON.stringify({ scenario, load }),
+    }),
+  scenarioExportUrl: (name: string) => `/api/scenarios/${encodeURIComponent(name)}/export`,
   loadScenario: (name: string) =>
     request<EngineState>(`/api/scenarios/${encodeURIComponent(name)}/load`, { method: "POST" }),
   setReceiver: (update: Partial<ReceiverConfig>) =>

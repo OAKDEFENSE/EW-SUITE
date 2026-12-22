@@ -54,6 +54,15 @@ from .recorder import (
     list_recordings,
     safe_name,
 )
+from .scenarios import (
+    ScenarioDoc,
+    ScenarioError,
+    dump_scenario,
+    load_scenario_dir,
+    parse_scenario,
+    scenario_schema,
+    scenario_to_doc,
+)
 
 log = logging.getLogger("ew_core.api")
 
@@ -86,6 +95,13 @@ class LibraryImportResult(BaseModel):
     imported: int
     total: int
     ids: list[str]
+
+
+class ScenarioImport(BaseModel):
+    """Body of POST /api/scenarios/import: a scenario document, optionally loaded at once."""
+
+    scenario: Any
+    load: bool = True
 
 
 class RecordingStart(BaseModel):
@@ -179,6 +195,11 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     )
     if library_path:
         log.info("signal library loaded from %s (%d entries)", library_path, len(library or []))
+    scenarios_dir = os.environ.get("EW_SCENARIOS_DIR")
+    if scenarios_dir:
+        for doc in load_scenario_dir(scenarios_dir):
+            app.state.engine.add_scenario(doc)
+            log.info("scenario %s loaded from %s", doc.name, scenarios_dir)
     app.state.broadcaster = Broadcaster()
     app.state.recordings_dir = Path(os.environ.get("EW_RECORDINGS_DIR", "recordings"))
     app.state.recorder = None
@@ -297,6 +318,33 @@ def create_app() -> FastAPI:
     @app.get("/api/scenarios", response_model=list[ScenarioInfo])
     def scenarios() -> list[ScenarioInfo]:
         return engine().list_scenarios()
+
+    @app.get("/api/scenarios/schema")
+    def scenarios_schema() -> dict[str, Any]:
+        return scenario_schema()
+
+    @app.post("/api/scenarios/import", response_model=ScenarioInfo)
+    def scenarios_import(body: ScenarioImport) -> ScenarioInfo:
+        require_live()
+        try:
+            doc: ScenarioDoc = parse_scenario(body.scenario)
+        except ScenarioError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        info = engine().add_scenario(doc)
+        if body.load:
+            engine().load_scenario(doc.name)
+        return info
+
+    @app.get("/api/scenarios/{name}/export")
+    def scenario_export(name: str) -> Response:
+        sc = engine().scenarios.get(name)
+        if sc is None:
+            raise HTTPException(status_code=404, detail="unknown scenario")
+        return Response(
+            content=dump_scenario(scenario_to_doc(sc)),
+            media_type="application/json",
+            headers={"Content-Disposition": f'attachment; filename="{name}.json"'},
+        )
 
     @app.post("/api/scenarios/{name}/load", response_model=EngineState)
     def load_scenario(name: str) -> EngineState:

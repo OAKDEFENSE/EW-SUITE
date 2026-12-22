@@ -77,6 +77,10 @@ input { font-family: var(--mono); }
 .rec-button.active { border-color: var(--high); animation: pulse 1s ease-in-out infinite alternate; }
 .rec-button:disabled { color: var(--dim); cursor: default; }
 .status-item.recording .link { color: var(--accent); }
+.status-item.scenario { flex-direction: row; align-items: center; gap: 8px; flex-wrap: wrap; }
+.status-item.scenario label { width: 100%; }
+.status-item.scenario .link { color: var(--accent); }
+tr.selected td { background: rgba(120, 180, 255, 0.08); }
 .modal-narrow { width: min(980px, 100%); }
 .threat-pill span { font-weight: 700; letter-spacing: 0.06em; }
 .threat-pill.threat-none span { color: var(--none); }

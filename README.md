@@ -89,6 +89,10 @@ docker compose up --build       # console on http://localhost:8080
   also raise a banner.
 - **Scenarios**: `littoral_patrol` (default, includes a fire control lock) and
   `quiet_range` (training). Switch from the status bar.
+- **Scenario files**: any scenario (route, emitters, blue network, noise floor) is a JSON
+  document. Export a built-in one from the console, edit it and import it back, or drop
+  files in `EW_SCENARIOS_DIR` to load at start-up. Validated against a published schema
+  (`/api/scenarios/schema`); starter file in `backend/scenarios/example-scenario.json`.
 - **Recording and replay**: press ● REC to write the stream to a JSON Lines file on the
   server (gzip by default); open *files ▸* to list recordings and replay one with pause,
   seek and 0.5–8× speed. Every frame carries a `source` label (`simulation`, `live` or
@@ -136,6 +140,8 @@ docker compose up --build       # console on http://localhost:8080
 | GET | `/api/library/export`, `/api/library/schema` | Library download and JSON Schema |
 | POST | `/api/library/import` | Merge or replace the live library from a JSON document |
 | GET | `/api/scenarios`, POST `/api/scenarios/{name}/load` | Scenario catalogue and switch |
+| GET | `/api/scenarios/schema`, `/api/scenarios/{name}/export` | Scenario JSON Schema and document download |
+| POST | `/api/scenarios/import` | Add a scenario document to the catalogue (`load: true` switches to it) |
 | GET / PUT | `/api/receiver` | Tuned band, bin count, detection threshold |
 | GET | `/api/terrain`, `/api/terrain/elevation`, `/api/terrain/grid` | Terrain model, point elevation, elevation raster |
 | POST | `/api/coverage` | Received-power raster for an arbitrary transmitter |
@@ -167,6 +173,7 @@ CI runs the same on every push and pull request (`.github/workflows/ci.yml`).
 | `EW_LIBRARY` | shipped set | Path to a JSON signal library to load at startup |
 | `EW_TERRAIN` | `synthetic` | `flat`, `synthetic`, or `hgt:/path/to/tiles` for real elevation data |
 | `EW_RECORDINGS_DIR` | `recordings` | Where recordings are written and listed from |
+| `EW_SCENARIOS_DIR` | unset | Directory of scenario JSON files added to the catalogue at start-up |
 | `EW_PORT` | `8000` | Backend port |
 | `EW_CORS_ORIGINS` | `*` | Comma-separated allowed origins |
 | `EW_NODE_ID` | `node-1` | Sensor node identity stamped on tracks, alerts and log records |
@@ -185,7 +192,6 @@ backend with `EW_TERRAIN=hgt:/path/to/tiles`. Missing tiles read as sea level.
 
 - Route exposure scoring against surveillance and fire control radar coverage.
 - KMZ export of tracks, fixes, bearing lines and coverage rasters.
-- Scenario import from JSON / CSV order-of-battle files.
 - Hardware receiver adapter (SoapySDR / vendor ESM API) implementing the
   `acquire()` contract.
 - Multi-platform bearing fusion and TDOA geolocation.

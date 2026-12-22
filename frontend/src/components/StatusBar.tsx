@@ -14,6 +14,7 @@ interface Props {
   recording: RecordingStatus | null;
   onToggleRecording: () => void;
   onOpenRecordings: () => void;
+  onOpenScenarios: () => void;
 }
 
 const SOURCE_LABEL = { simulation: "SIM", live: "LIVE", replay: "REPLAY" } as const;
@@ -29,6 +30,7 @@ export function StatusBar({
   recording,
   onToggleRecording,
   onOpenRecordings,
+  onOpenScenarios,
 }: Props) {
   const tracks = engine?.tracks ?? [];
   const confirmed = tracks.filter((t) => t.status === "confirmed").length;
@@ -141,6 +143,9 @@ export function StatusBar({
             </option>
           ))}
         </select>
+        <button type="button" className="link mono" onClick={onOpenScenarios} title="Import or export scenario files">
+          files ▸
+        </button>
       </div>
     </header>
   );

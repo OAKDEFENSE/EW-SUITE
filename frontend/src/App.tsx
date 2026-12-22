@@ -4,6 +4,7 @@ import { LibraryPanel } from "./components/LibraryPanel";
 import { LinksPanel } from "./components/LinksPanel";
 import { RecordingsPanel } from "./components/RecordingsPanel";
 import { ReplayBar } from "./components/ReplayBar";
+import { ScenarioPanel } from "./components/ScenarioPanel";
 import { SpectrumPanel } from "./components/SpectrumPanel";
 import { StatusBar } from "./components/StatusBar";
 import { TacticalMap, type RxAltitudeOption } from "./components/TacticalMap";
@@ -36,6 +37,7 @@ export function App() {
   const [relayBusy, setRelayBusy] = useState(false);
   const [showLibrary, setShowLibrary] = useState(false);
   const [showRecordings, setShowRecordings] = useState(false);
+  const [showScenarios, setShowScenarios] = useState(false);
   const [recording, setRecording] = useState<RecordingStatus | null>(null);
   const clientRef = useRef<StreamClient | null>(null);
 
@@ -62,10 +64,14 @@ export function App() {
     api.library().then(setLibrary).catch((e) => setError(String(e)));
   }, []);
 
+  const reloadScenarios = useCallback(() => {
+    api.scenarios().then(setScenarios).catch((e) => setError(String(e)));
+  }, []);
+
   useEffect(() => {
     reloadLibrary();
-    api.scenarios().then(setScenarios).catch((e) => setError(String(e)));
-  }, [reloadLibrary]);
+    reloadScenarios();
+  }, [reloadLibrary, reloadScenarios]);
 
   const selectTrack = useCallback((id: string | null) => dispatch({ type: "select", trackId: id }), []);
 
@@ -233,7 +239,20 @@ export function App() {
         recording={recording}
         onToggleRecording={() => void toggleRecording()}
         onOpenRecordings={() => setShowRecordings(true)}
+        onOpenScenarios={() => setShowScenarios(true)}
       />
+      {showScenarios && (
+        <ScenarioPanel
+          scenarios={scenarios}
+          current={engine?.scenario ?? null}
+          onClose={() => setShowScenarios(false)}
+          onImported={() => {
+            reloadScenarios();
+            dispatch({ type: "select", trackId: null });
+          }}
+          replayActive={!!engine?.replay}
+        />
+      )}
       {engine?.replay && <ReplayBar replay={engine.replay} onControl={(c) => void controlReplay(c)} onStop={() => void stopReplay()} />}
       {showRecordings && (
         <RecordingsPanel
